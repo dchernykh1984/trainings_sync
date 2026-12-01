@@ -4,8 +4,9 @@ The API needs an API application of your own, and since 2026 Strava gives one
 only to a paid subscription; its refresh token is also shared by everything
 that uses the same application, so one program's refresh can sign another out.
 This connector instead reads what strava.com shows a signed-in athlete: the
-activity list of "My Activities" and each activity's original file (the FIT,
-TCX or GPX it was uploaded as), not one rebuilt from data streams.
+activity list of "My Activities", each activity's original file (the FIT, TCX
+or GPX it was uploaded as, not one rebuilt from data streams) and the photos on
+its page, in the size the API gives (2048 pixels on the long side).
 
 Its limits, which the README spells out as well:
 - it signs in by hand, in a Chrome window (app/connectors/strava_web_sign_in.py),
@@ -13,7 +14,7 @@ Its limits, which the README spells out as well:
   until you sign in again;
 - the addresses it reads are not a published API: Strava can change them at
   any time, and its terms do not allow reading strava.com by a program;
-- it only downloads: it uploads nothing, and takes no photos;
+- it only downloads: it uploads nothing;
 - the cookies it keeps open the whole Strava account, not just its activities.
 
 The credential's password is the session's cookies as JSON, the list a browser
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import html
 import json
 import re
 import time
@@ -36,6 +38,10 @@ from app.connectors.base import (
     Activity,
     ActivityMeta,
     ActivityUnavailableError,
+    MediaItem,
+    TransientDownloadError,
+    _fetch_url_bytes,
+    _run_with_timeout,
 )
 from app.connectors.http_api import HttpApiConnector, _is_fit, _parse_start, _status
 from app.connectors.strava import _build_tcx
@@ -60,6 +66,9 @@ _USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 _CURRENT_ATHLETE = re.compile(r"new Strava\.Models\.CurrentAthlete\(")
+# An activity's page lists its photos in a script: var photosJson = [...];
+_PHOTOS_JSON = re.compile(r"\bphotosJson\s*=\s*")
+_PHOTO_TIMEOUT_S = 30.0
 _SIGN_IN_AGAIN = (
     "sign in to Strava again (Credentials tab: edit the account, then"
     " 'Sign in to Strava (web)...')"
@@ -84,6 +93,37 @@ def current_athlete(html: str) -> tuple[str, str] | None:
     parts = (data.get("first_name") or "", data.get("last_name") or "")
     name = " ".join(p for p in parts if p) or str(data.get("display_name") or "")
     return str(data["id"]), name
+
+
+def page_photos(page: str) -> list[tuple[str, str | None]]:
+    """The (url, caption) of each photo on an activity's page.
+
+    A video comes as its still image, as the API gives it too.
+    """
+    match = _PHOTOS_JSON.search(page)
+    if match is None:
+        return []
+    try:
+        photos, _ = json.JSONDecoder().raw_decode(page, match.end())
+    except ValueError:
+        return []
+    found: list[tuple[str, str | None]] = []
+    for photo in photos if isinstance(photos, list) else []:
+        if not isinstance(photo, dict):
+            continue
+        # A video's still, never the video itself: that is no photo.
+        url = next(
+            (
+                u
+                for u in (photo.get("large"), photo.get("thumbnail"))
+                if isinstance(u, str) and u and u != photo.get("video")
+            ),
+            None,
+        )
+        if url is not None:
+            caption = html.unescape(str(photo.get("caption_escaped") or "")).strip()
+            found.append((url, caption or None))
+    return found
 
 
 def load_cookies(text: str) -> list[dict[str, Any]]:
@@ -350,7 +390,47 @@ class StravaWebConnector(HttpApiConnector):
             content=content,
             format=fmt,
             description=self._descriptions.get(meta.external_id),
+            media=tuple(await self._fetch_photos(path)),
         )
+
+    async def _fetch_photos(self, path: str) -> list[MediaItem]:
+        """The photos on the activity's page at `path`."""
+        log = self._tracker.sync_logger
+        try:
+            resp = await self._fetch_file(path)
+        except ActivityUnavailableError:
+            return []
+        except requests.HTTPError as exc:
+            raise StravaWebSessionError(
+                f"Strava refused the web session (HTTP {_status(exc)}): "
+                + _SIGN_IN_AGAIN
+            ) from exc
+        items: list[MediaItem] = []
+        for i, (url, caption) in enumerate(page_photos(resp.text), 1):
+            try:
+                content = await _run_with_timeout(
+                    asyncio.to_thread(
+                        _fetch_url_bytes,
+                        url,
+                        _PHOTO_TIMEOUT_S,
+                        log.debug if log else None,
+                    )
+                )
+            except requests.HTTPError as exc:
+                if _status(exc) not in (403, 404):
+                    raise TransientDownloadError(str(exc)) from exc
+                if log:
+                    log.warning(
+                        f"[Strava web] Download ({self.user_label}): {path}"
+                        f" - photo #{i} unavailable ({_status(exc)}), skipping"
+                    )
+                continue
+            except requests.RequestException as exc:
+                raise TransientDownloadError(str(exc)) from exc
+            items.append(
+                MediaItem(content=content, media_type="photo", caption=caption, url=url)
+            )
+        return items
 
     async def _fetch_track(self, path: str) -> tuple[bytes, str] | None:
         """A track file at `path`, None where Strava has none to give."""

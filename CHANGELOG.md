@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/dchernykh1984/trainings_sync/compare/v0.6.1...v0.7.0) (2026-12-01)
+
+
+### Features
+
+* **strava:** download an activity's photos through the web session ([f6f29ec](https://github.com/dchernykh1984/trainings_sync/commit/f6f29ecb7042cd64eaba4ac770ddfcb009f7c8a5))
+* **strava:** download an activity's videos through the web session ([e69aa5c](https://github.com/dchernykh1984/trainings_sync/commit/e69aa5cf3721ce1aabb90386c34384f319954cf2))
+
+
+### Bug Fixes
+
+* **garmin:** keep videos out of Garmin's ten-photo limit ([e28edba](https://github.com/dchernykh1984/trainings_sync/commit/e28edbaab1e5a3c9d3203be62cda8105f9814e9d))
+
 ## [0.6.1](https://github.com/dchernykh1984/trainings_sync/compare/v0.6.0...v0.6.1) (2026-12-01)
 
 

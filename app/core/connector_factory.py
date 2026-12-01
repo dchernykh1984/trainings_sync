@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Iterable
 
 from app.connectors.base import ServiceConnector
@@ -11,6 +12,7 @@ from app.connectors.ride_with_gps import RideWithGpsConnector
 from app.connectors.runalyze import RunalyzeConnector
 from app.connectors.strava import StravaConnector
 from app.connectors.wellness_base import WellnessConnector
+from app.core.accounts import AccountRegistry
 from app.core.config import (
     CREDENTIAL_CONNECTOR_CONFIGS,
     AppConfig,
@@ -70,6 +72,7 @@ async def build_connectors(
     ]
     creds = iter(await provider.get_many(cred_requests, context="connectors"))
 
+    accounts = AccountRegistry(config.cache_dir)
     result: dict[str, ServiceConnector] = {}
     for cfg in config.connectors:
         connector: ServiceConnector
@@ -90,6 +93,9 @@ async def build_connectors(
             connector = make(next(creds), tracker)
         else:  # LocalFolderConnectorConfig - source mode (no cache/dest_id)
             connector = LocalFolderConnector(folder=cfg.folder, tracker=tracker)
+        if isinstance(cfg, StravaConnectorConfig):
+            # The uid files the history: it belongs to one athlete.
+            connector.account_check = functools.partial(accounts.check, cfg.uid)
         result[cfg.uid] = connector
 
     _check_polar_members(result.values())

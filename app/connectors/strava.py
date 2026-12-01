@@ -648,6 +648,8 @@ class StravaConnector(ServiceConnector):
                 self._athlete_id = str(athlete.id) if athlete.id is not None else ""
                 parts = [athlete.firstname or "", athlete.lastname or ""]
                 self._athlete_name = " ".join(p for p in parts if p)
+                if self.account_check is not None and self._athlete_id:
+                    self.account_check(self._athlete_id)
             finally:
                 if self._on_token_refresh is not None:
                     self._on_token_refresh(new_credentials, self.user_label)

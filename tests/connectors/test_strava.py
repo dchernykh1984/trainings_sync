@@ -1173,6 +1173,29 @@ class TestLoginWithLogging:
         assert any("athlete_id=1234" in m for m in msgs)
         assert not any("John Doe" in m for m in msgs)
 
+    async def test_login_hands_the_athlete_to_the_account_check(
+        self, connector_with_log: StravaConnector, tracker_with_log: TaskTracker
+    ) -> None:
+        def refuse(account: str) -> None:
+            raise ValueError(f"not {account}")
+
+        connector_with_log.account_check = refuse
+        saved: list[object] = []
+        connector_with_log._on_token_refresh = lambda creds, _label: saved.append(creds)
+        with (
+            patch("app.connectors.strava.Client") as mock_client_class,
+            patch(
+                "app.connectors.strava.asyncio.to_thread",
+                new_callable=AsyncMock,
+                side_effect=_call_sync,
+            ),
+        ):
+            _setup_login_mock(mock_client_class)
+            with pytest.raises(ValueError, match="not 1613761"):
+                await connector_with_log.login()
+        # The token rotated all the same, so it is still saved.
+        assert len(saved) == 1
+
 
 class TestListActivitiesWithLogging:
     async def test_list_activities_logs_pages_when_sync_logger_present(

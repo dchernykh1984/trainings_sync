@@ -45,9 +45,11 @@ from app.tracking.tracker import TaskTracker
 _BASE_URL = "https://www.strava.com"
 TRAINING_PAGE = "/athlete/training"
 _LIST_PATH = "/athlete/training_activities"
-_PER_PAGE = 100
-# A guard against a list that never ends: 100 pages of 100 is 10000 activities.
-_MAX_PAGES = 100
+# What strava.com gives a page whatever is asked: 100 asked, 20 came.
+_PER_PAGE = 20
+# A guard against a list that never ends: 50000 activities, far past any
+# athlete's. Reaching it warns, as the activities past it go unlisted.
+_MAX_PAGES = 2500
 # strava.com is a website, not an API with published limits: keep a second
 # between requests, as a person clicking through it would.
 _REQUEST_GAP_S = 1.0
@@ -293,6 +295,12 @@ class StravaWebConnector(HttpApiConnector):
                 known = [d for d in days if d is not None]
                 if not models or 0 < total <= seen or (known and max(known) < start):
                     break
+            else:
+                await self._tracker.warn(
+                    task_name,
+                    f"stopped after {_MAX_PAGES} pages ({seen} activities):"
+                    " older activities were not listed",
+                )
         except Exception as exc:
             await self._tracker.fail(task_name, error=str(exc))
             raise

@@ -369,6 +369,21 @@ async def test_list_pages_by_what_came_when_strava_gives_fewer(
     assert http.call_count == (3 if total else 4)
 
 
+async def test_list_warns_when_it_runs_out_of_pages(
+    connector: StravaWebConnector,
+    http: MagicMock,
+    renderer: FakeRenderer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(strava_web, "_MAX_PAGES", 2)
+    http.side_effect = [
+        _page([_model(i, "2026-11-30T07:00:00+0000")], total=0) for i in (1, 2)
+    ]
+    metas = await connector.list_activities(date(2026, 11, 1), date(2026, 12, 1))
+    assert len(metas) == 2
+    assert any("stopped after 2 pages" in w for w in renderer.warnings)
+
+
 async def test_list_stops_on_an_empty_page(
     connector: StravaWebConnector, http: MagicMock
 ) -> None:

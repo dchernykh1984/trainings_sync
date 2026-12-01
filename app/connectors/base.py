@@ -4,7 +4,7 @@ import asyncio
 import itertools
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, TypeVar
@@ -213,6 +213,9 @@ class ServiceConnector(ABC):
     # Whether delete_activity works: only then may trainings-sync remove the
     # extra copies it put on the service (see app/core/copies.py).
     supports_delete: bool = False
+    # Set by the connector factory; a connector that learns its account at
+    # login hands the account id to it, which raises on a different account.
+    account_check: Callable[[str], None] | None = None
 
     def __init__(self, tracker: TaskTracker) -> None:
         self._tracker = tracker

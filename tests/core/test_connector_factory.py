@@ -16,6 +16,7 @@ from app.connectors.polar import PolarConnector
 from app.connectors.ride_with_gps import RideWithGpsConnector
 from app.connectors.runalyze import RunalyzeConnector
 from app.connectors.strava import StravaConnector
+from app.core.accounts import AccountMismatchError
 from app.core.cache import ActivityCache, CacheEntry
 from app.core.config import (
     CREDENTIAL_ONLY_CONFIGS,
@@ -242,6 +243,20 @@ async def test_runalyze_connector_gets_its_own_credential(
     runalyze = result["runalyze"]
     assert isinstance(runalyze, RunalyzeConnector)
     assert runalyze._session.headers["token"] == "personal-token"
+
+
+async def test_a_strava_connector_checks_its_athlete(
+    tracker: TaskTracker, tmp_path: Path
+) -> None:
+    config = replace(_cfg(connectors=(_GARMIN_CFG, _STRAVA_CFG)), cache_dir=tmp_path)
+    provider = _FakeProvider([_GARMIN_CREDS, _STRAVA_CREDS])
+    built = await build_connectors(config, provider, tracker)
+    assert built["garmin"].account_check is None
+    check = built["strava"].account_check
+    assert check is not None
+    check("1613761")
+    with pytest.raises(AccountMismatchError):
+        check("999")
 
 
 def test_every_credential_only_config_builds_a_connector() -> None:

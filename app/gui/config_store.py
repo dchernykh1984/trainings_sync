@@ -29,6 +29,7 @@ _DEFAULT_CONFIG_DIR = Path.home() / ".config" / "trainings-sync"
 CONNECTOR_TYPES: tuple[str, ...] = (
     "garmin",
     "strava",
+    "strava_web",
     "intervals_icu",
     "ride_with_gps",
     "runalyze",

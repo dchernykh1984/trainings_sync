@@ -11,6 +11,7 @@ from app.connectors.polar import PolarConnector
 from app.connectors.ride_with_gps import RideWithGpsConnector
 from app.connectors.runalyze import RunalyzeConnector
 from app.connectors.strava import StravaConnector
+from app.connectors.strava_web import StravaWebConnector
 from app.connectors.wellness_base import WellnessConnector
 from app.core.accounts import AccountRegistry
 from app.core.config import (
@@ -25,6 +26,7 @@ from app.core.config import (
     RideWithGpsConnectorConfig,
     RunalyzeConnectorConfig,
     StravaConnectorConfig,
+    StravaWebConnectorConfig,
     SyncGroupConfig,
 )
 from app.core.planner import SourceSpec
@@ -43,6 +45,7 @@ _CREDENTIAL_ONLY_CONNECTORS: dict[
     RideWithGpsConnectorConfig: RideWithGpsConnector,
     RunalyzeConnectorConfig: RunalyzeConnector,
     PolarConnectorConfig: PolarConnector,
+    StravaWebConnectorConfig: StravaWebConnector,
 }
 
 
@@ -93,8 +96,8 @@ async def build_connectors(
             connector = make(next(creds), tracker)
         else:  # LocalFolderConnectorConfig - source mode (no cache/dest_id)
             connector = LocalFolderConnector(folder=cfg.folder, tracker=tracker)
-        if isinstance(cfg, StravaConnectorConfig):
-            # The uid files the history: it belongs to one athlete.
+        if isinstance(cfg, StravaConnectorConfig | StravaWebConnectorConfig):
+            # Either way in to Strava keeps one history: the uid is the link.
             connector.account_check = functools.partial(accounts.check, cfg.uid)
         result[cfg.uid] = connector
 

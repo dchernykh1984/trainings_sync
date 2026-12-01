@@ -93,7 +93,10 @@ jobs:
           set -euo pipefail
           # Pin PyInstaller so a future major release cannot break builds.
           pyi=(uv run --with "pyinstaller>=6,<7" pyinstaller)
-          common=(--noconfirm --windowed --collect-submodules app)
+          # selenium.webdriver imports its browser modules lazily, so PyInstaller
+          # misses them (and the Strava web sign-in fails) unless collected.
+          common=(--noconfirm --windowed --collect-submodules app \
+                  --collect-submodules selenium)
           if [ "$RUNNER_OS" = "macOS" ]; then
             # --name sets the .app folder name, which is what the dock shows.
             # The zip around it keeps the artifact name, so download URLs are

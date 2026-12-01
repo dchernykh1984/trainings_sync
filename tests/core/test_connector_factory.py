@@ -16,6 +16,7 @@ from app.connectors.polar import PolarConnector
 from app.connectors.ride_with_gps import RideWithGpsConnector
 from app.connectors.runalyze import RunalyzeConnector
 from app.connectors.strava import StravaConnector
+from app.connectors.strava_web import StravaWebConnector
 from app.core.accounts import AccountMismatchError
 from app.core.cache import ActivityCache, CacheEntry
 from app.core.config import (
@@ -31,6 +32,7 @@ from app.core.config import (
     RideWithGpsConnectorConfig,
     RunalyzeConnectorConfig,
     StravaConnectorConfig,
+    StravaWebConnectorConfig,
     SyncGroupConfig,
 )
 from app.core.connector_factory import (
@@ -253,6 +255,48 @@ async def test_a_strava_connector_checks_its_athlete(
     built = await build_connectors(config, provider, tracker)
     assert built["garmin"].account_check is None
     check = built["strava"].account_check
+    assert check is not None
+    check("1613761")
+    with pytest.raises(AccountMismatchError):
+        check("999")
+
+
+async def test_strava_web_connector_gets_its_own_credential(
+    tracker: TaskTracker,
+) -> None:
+    web = StravaWebConnectorConfig(
+        id="web",
+        credential=CredentialRequest(
+            service="Strava web", url="https://www.strava.com"
+        ),
+    )
+    provider = _FakeProvider([_GARMIN_CREDS, Credentials("1613761", "[]")])
+    result = await build_connectors(
+        _cfg(connectors=(_GARMIN_CFG, web)), provider, tracker
+    )
+    connector = result["web"]
+    assert isinstance(connector, StravaWebConnector)
+    assert connector.user_label == "1613761"
+
+
+async def test_both_ways_into_strava_check_one_account_per_uid(
+    tracker: TaskTracker, tmp_path: Path
+) -> None:
+    # Changing a connector from strava to strava_web keeps its uid, and with
+    # it the account its history belongs to.
+    api = replace(_STRAVA_CFG, uid="strava-denis")
+    web = StravaWebConnectorConfig(
+        id="strava", uid="strava-denis", credential=_STRAVA_CRED
+    )
+    config = replace(_cfg(connectors=(api,)), cache_dir=tmp_path)
+    built = await build_connectors(config, _FakeProvider([_STRAVA_CREDS]), tracker)
+    check = built["strava-denis"].account_check
+    assert check is not None
+    check("1613761")
+
+    config = replace(config, connectors=(web,))
+    built = await build_connectors(config, _FakeProvider([_STRAVA_CREDS]), tracker)
+    check = built["strava-denis"].account_check
     assert check is not None
     check("1613761")
     with pytest.raises(AccountMismatchError):

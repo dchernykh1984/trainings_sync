@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import sys
 from collections.abc import Mapping
@@ -443,14 +444,48 @@ class TaskRow(QWidget):
 
 
 # Known service endpoints offered as URL suggestions when adding a credential.
+# A Strava web session's account: Sign in to Strava (web) puts it there.
+STRAVA_WEB_URL = "https://www.strava.com"
 _KNOWN_CREDENTIAL_URLS = (
     "https://connect.garmin.com",
     "https://www.strava.com/api/v3",
+    STRAVA_WEB_URL,
     "https://intervals.icu/api/v1",
     "https://ridewithgps.com/api/v1",
     "https://runalyze.com/api/v1",
     "https://www.polaraccesslink.com/v3",
 )
+
+
+class StravaSignInThread(QThread):
+    """Runs the Chrome sign-in, which waits minutes for the person to finish."""
+
+    signed_in = Signal(object)  # app.connectors.strava_web_sign_in.SignedIn
+    failed = Signal(str)
+
+    def run(self) -> None:
+        from app.connectors import strava_web_sign_in
+
+        try:
+            self.signed_in.emit(strava_web_sign_in.sign_in())
+        except Exception as exc:
+            self.failed.emit(str(exc) or type(exc).__name__)
+
+
+def strava_session_text(cookies_json: str) -> str:
+    """What a credential's Strava web session is: whose, and until when."""
+    from app.connectors.strava_web import load_cookies, session_expiry
+
+    try:
+        expiry = session_expiry(load_cookies(cookies_json))
+    except PermissionError:
+        return "No Strava web session yet."
+    if expiry is None:
+        return "Strava web session saved; it does not say when it runs out."
+    return (
+        f"Strava web session saved; it runs out on {expiry:%Y-%m-%d}."
+        " Sign in again before that."
+    )
 
 
 class CredentialDialog(QDialog):
@@ -501,8 +536,23 @@ class CredentialDialog(QDialog):
         self._keepass_label = QLabel("KeePass file:")
         form.addRow(self._keepass_label, self._keepass_row)
 
+        # A Strava web session is made by signing in, never typed: the button
+        # fills in the URL, the login (athlete id) and the password (cookies).
+        self._strava_sign_in = QPushButton("Sign in to Strava (web)...")
+        self._strava_status = QLabel(
+            strava_session_text(entry.password)
+            if entry is not None and entry.url == STRAVA_WEB_URL
+            else ""
+        )
+        self._strava_status.setWordWrap(True)
+        form.addRow(self._strava_sign_in)
+        form.addRow(self._strava_status)
+        self._sign_in_thread: StravaSignInThread | None = None
+
         hint = QLabel(
-            "For Strava: login = client_secret, password = refresh_token. "
+            "For Strava (API): login = client_secret, password = refresh_token. "
+            "For Strava (web): press Sign in to Strava (web) and sign in in the"
+            " Chrome window; it fills in login and password. "
             "For intervals.icu: login = athlete id (empty = the key's owner), "
             "password = API key. "
             "For Ride with GPS: login = API key, password = auth token. "
@@ -525,6 +575,7 @@ class CredentialDialog(QDialog):
         self._keepass_path.textChanged.connect(self._validate)
         self._keepass_radio.toggled.connect(self._on_source_changed)
         self._keepass_browse.clicked.connect(self._browse_keepass)
+        self._strava_sign_in.clicked.connect(self._sign_in_to_strava)
 
         is_keepass = entry is not None and entry.source == "keepass"
         self._keepass_radio.setChecked(is_keepass)
@@ -547,10 +598,57 @@ class CredentialDialog(QDialog):
             self._keepass_path.setText(path_str)
 
     def _validate(self) -> None:
-        ok = bool(self._service.text().strip())
+        ok = bool(self._service.text().strip()) and self._sign_in_thread is None
         if self._keepass_radio.isChecked():
             ok = ok and bool(self._keepass_path.text().strip())
         self._ok_btn.setEnabled(ok)
+
+    def _sign_in_to_strava(self) -> None:
+        self._strava_sign_in.setEnabled(False)
+        self._strava_status.setText(
+            "Sign in to Strava in the Chrome window that opened (Chrome must be"
+            " installed). Close that window to cancel."
+        )
+        thread = StravaSignInThread(self)
+        thread.signed_in.connect(self._on_strava_signed_in)
+        thread.failed.connect(self._on_strava_sign_in_failed)
+        self._sign_in_thread = thread
+        self._validate()
+        thread.start()
+
+    def _sign_in_done(self) -> None:
+        if self._sign_in_thread is not None:
+            self._sign_in_thread.wait()
+        self._sign_in_thread = None
+        self._strava_sign_in.setEnabled(True)
+        self._validate()
+
+    def _on_strava_signed_in(self, result: object) -> None:
+        from app.connectors.strava_web_sign_in import SignedIn
+
+        self._sign_in_done()
+        if not isinstance(result, SignedIn):
+            return
+        self._manual_radio.setChecked(True)
+        self._url.setCurrentText(STRAVA_WEB_URL)
+        self._login.setText(result.athlete_id)
+        self._password.setText(json.dumps(result.cookies))
+        if not self._service.text().strip():
+            self._service.setText(f"Strava web {result.athlete_name}".strip())
+        self._strava_status.setText(
+            f"Signed in as {result.athlete_name} ({result.athlete_id}). "
+            + strava_session_text(self._password.text())
+        )
+
+    def _on_strava_sign_in_failed(self, error: str) -> None:
+        self._sign_in_done()
+        self._strava_status.setText(f"Strava sign-in failed: {error}")
+
+    def reject(self) -> None:
+        # The sign-in thread lives in this dialog: closing it first would end
+        # the thread mid-run. Closing the Chrome window cancels the sign-in.
+        if self._sign_in_thread is None:
+            super().reject()
 
     def result_entry(self) -> CredentialEntry:
         if self._keepass_radio.isChecked():
@@ -723,6 +821,27 @@ class CredentialsTab(QWidget):
 # ---------------------------------------------------------------------------
 
 
+_STRAVA_HINTS = {
+    "strava": (
+        "Strava through the API: needs an API application of your own (Strava"
+        " gives one only to a paid subscription) and its refresh token."
+        " Downloads activities rebuilt from data streams, with photos, and"
+        " uploads. An application shared with another program signs one of"
+        " them out."
+    ),
+    "strava_web": (
+        "Strava through a browser session (no API): downloads each activity's"
+        " original file. Limits: you sign in by hand in Chrome, about once a"
+        " month; it reads strava.com addresses that are not a published API,"
+        " which Strava may change at any time and its terms do not allow;"
+        " download only - no uploads, photos or wellness data; the saved"
+        " session opens the whole Strava account. Changing a connector between"
+        " strava and strava_web keeps its history: the account is checked at"
+        " every login."
+    ),
+}
+
+
 class ConnectorDialog(QDialog):
     def __init__(
         self,
@@ -772,6 +891,11 @@ class ConnectorDialog(QDialog):
         if entry:
             self._client_id_spin.setValue(entry.client_id)
         cred_form.addRow("Client ID (Strava):", self._client_id_spin)
+
+        # Strava has two ways in, one type each; the hint tells them apart.
+        self._strava_hint = QLabel()
+        self._strava_hint.setWordWrap(True)
+        cred_form.addRow(self._strava_hint)
 
         # Local folder
         self._folder_box = QGroupBox("Local folder")
@@ -829,6 +953,8 @@ class ConnectorDialog(QDialog):
     def _on_type_changed(self, t: str) -> None:
         self._cred_box.setVisible(t in CREDENTIAL_TYPES)
         self._client_id_spin.setVisible(t == "strava")
+        self._strava_hint.setText(_STRAVA_HINTS.get(t, ""))
+        self._strava_hint.setVisible(t in _STRAVA_HINTS)
         self._folder_box.setVisible(t == "local_folder")
         self._validate()
 

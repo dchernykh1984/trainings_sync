@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/dchernykh1984/trainings_sync/compare/v0.5.2...v0.6.0) (2026-12-01)
+
+
+### Features
+
+* **strava:** download original files through a signed-in strava.com session ([f87d6d4](https://github.com/dchernykh1984/trainings_sync/commit/f87d6d49c4b23746a4e3c03e4b64285c348e9c65))
+* **strava:** keep each Strava connector on the athlete it first signed in as ([98e1b73](https://github.com/dchernykh1984/trainings_sync/commit/98e1b73097a2402147d4d5a1209476e96b47184d))
+
+
+### Documentation
+
+* **readme:** explain the Strava web sign-in and its limits ([92bf270](https://github.com/dchernykh1984/trainings_sync/commit/92bf270e2095798285fc01a2ac00f8b5953448e8))
+
 ## [0.5.2](https://github.com/dchernykh1984/trainings_sync/compare/v0.5.1...v0.5.2) (2026-11-25)
 
 

@@ -66,6 +66,10 @@ class PolarConnectorConfig(CredentialOnlyConfig):
     pass
 
 
+class StravaWebConnectorConfig(CredentialOnlyConfig):
+    """Strava through a signed-in browser session instead of the API."""
+
+
 @dataclass(frozen=True)
 class LocalFolderConnectorConfig:
     id: str
@@ -88,6 +92,7 @@ ConnectorConfig = (
     | RideWithGpsConnectorConfig
     | RunalyzeConnectorConfig
     | PolarConnectorConfig
+    | StravaWebConnectorConfig
     | LocalFolderConnectorConfig
 )
 
@@ -106,6 +111,7 @@ _CredentialOnly = (
     | RideWithGpsConnectorConfig
     | RunalyzeConnectorConfig
     | PolarConnectorConfig
+    | StravaWebConnectorConfig
 )
 CREDENTIAL_ONLY_CONFIGS: dict[str, type[_CredentialOnly]] = {
     "garmin": GarminConnectorConfig,
@@ -113,12 +119,13 @@ CREDENTIAL_ONLY_CONFIGS: dict[str, type[_CredentialOnly]] = {
     "ride_with_gps": RideWithGpsConnectorConfig,
     "runalyze": RunalyzeConnectorConfig,
     "polar": PolarConnectorConfig,
+    "strava_web": StravaWebConnectorConfig,
 }
 
 # Connector types that can play only one role in a sync group: a service that
 # hands out no files cannot be a source, and one that takes none cannot be a
 # destination.
-SOURCE_ONLY_TYPES: frozenset[str] = frozenset({"polar"})
+SOURCE_ONLY_TYPES: frozenset[str] = frozenset({"polar", "strava_web"})
 DESTINATION_ONLY_TYPES: frozenset[str] = frozenset({"runalyze"})
 
 

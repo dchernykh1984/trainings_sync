@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from datetime import date
 from pathlib import Path
@@ -143,6 +144,7 @@ def test_credential_dialog_url_dropdown_presets_and_free_text(qtbot) -> None:
     assert urls == [
         "https://connect.garmin.com",
         "https://www.strava.com/api/v3",
+        "https://www.strava.com",
         "https://intervals.icu/api/v1",
         "https://ridewithgps.com/api/v1",
         "https://runalyze.com/api/v1",
@@ -153,6 +155,98 @@ def test_credential_dialog_url_dropdown_presets_and_free_text(qtbot) -> None:
     dlg._service.setText("Custom")
     dlg._url.setCurrentText("https://example.test/api")
     assert dlg.result_entry().url == "https://example.test/api"
+
+
+def _signed_in(monkeypatch, outcome: object) -> None:
+    from app.connectors import strava_web_sign_in
+
+    def fake_sign_in() -> object:
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(strava_web_sign_in, "sign_in", fake_sign_in)
+
+
+def test_credential_dialog_strava_sign_in_fills_the_account(qtbot, monkeypatch) -> None:
+    from app.connectors.strava_web_sign_in import SignedIn
+
+    cookies = [{"name": "strava_remember_token", "value": "t", "expiry": 1893456000}]
+    _signed_in(monkeypatch, SignedIn("1613761", "Denis C", cookies))
+    dlg = CredentialDialog()
+    qtbot.addWidget(dlg)
+    dlg._strava_sign_in.click()
+    qtbot.waitUntil(lambda: dlg._sign_in_thread is None)
+    entry = dlg.result_entry()
+    assert (entry.service, entry.url, entry.login) == (
+        "Strava web Denis C",
+        "https://www.strava.com",
+        "1613761",
+    )
+    assert json.loads(entry.password) == cookies
+    assert entry.source == "manual"
+    assert "Denis C (1613761)" in dlg._strava_status.text()
+    assert "2030-01-01" in dlg._strava_status.text()
+    assert dlg._strava_sign_in.isEnabled() and dlg._ok_btn.isEnabled()
+
+
+def test_credential_dialog_strava_sign_in_keeps_a_typed_name(
+    qtbot, monkeypatch
+) -> None:
+    from app.connectors.strava_web_sign_in import SignedIn
+
+    _signed_in(monkeypatch, SignedIn("1", "Denis C", []))
+    dlg = CredentialDialog()
+    qtbot.addWidget(dlg)
+    dlg._service.setText("Strava Denis web")
+    dlg._strava_sign_in.click()
+    qtbot.waitUntil(lambda: dlg._sign_in_thread is None)
+    assert dlg.result_entry().service == "Strava Denis web"
+    assert "does not say when" in dlg._strava_status.text()
+
+
+def test_credential_dialog_strava_sign_in_failure_is_shown(qtbot, monkeypatch) -> None:
+    _signed_in(monkeypatch, RuntimeError("the Chrome window was closed"))
+    dlg = CredentialDialog(
+        entry=CredentialEntry(service="S", url="u", login="l", password="keep")
+    )
+    qtbot.addWidget(dlg)
+    dlg._strava_sign_in.click()
+    qtbot.waitUntil(lambda: dlg._sign_in_thread is None)
+    assert "window was closed" in dlg._strava_status.text()
+    assert dlg.result_entry().password == "keep"
+
+
+def test_credential_dialog_stays_open_while_signing_in(qtbot) -> None:
+    dlg = CredentialDialog()
+    qtbot.addWidget(dlg)
+    dlg._service.setText("S")
+    rejected: list[bool] = []
+    dlg.rejected.connect(lambda: rejected.append(True))
+    dlg._sign_in_thread = object()  # type: ignore[assignment]
+    dlg._validate()
+    assert not dlg._ok_btn.isEnabled()
+    dlg.reject()
+    assert rejected == []
+    dlg._sign_in_thread = None
+    dlg.reject()
+    assert rejected == [True]
+
+
+def test_credential_dialog_shows_a_saved_strava_session(qtbot) -> None:
+    cookies = '[{"name": "strava_remember_token", "value": "t", "expiry": 1893456000}]'
+    dlg = CredentialDialog(
+        entry=CredentialEntry(
+            service="S", url="https://www.strava.com", login="1", password=cookies
+        )
+    )
+    qtbot.addWidget(dlg)
+    assert "runs out on 2030-01-01" in dlg._strava_status.text()
+    dlg = CredentialDialog(
+        entry=CredentialEntry(service="S", url="https://www.strava.com", login="1")
+    )
+    qtbot.addWidget(dlg)
+    assert "No Strava web session" in dlg._strava_status.text()
 
 
 def test_credential_dialog_manual_result(qtbot) -> None:
@@ -354,6 +448,34 @@ def test_connector_dialog_type_change_shows_strava_client_id(qtbot) -> None:
     qtbot.addWidget(dlg)
     dlg._type.setCurrentText("strava")
     assert not dlg._client_id_spin.isHidden()
+
+
+@pytest.mark.parametrize(
+    ("connector_type", "shown", "text"),
+    [
+        ("strava", True, "API"),
+        ("strava_web", True, "once a month"),
+        ("garmin", False, ""),
+    ],
+)
+def test_connector_dialog_tells_the_two_strava_types_apart(
+    qtbot, connector_type: str, shown: bool, text: str
+) -> None:
+    dlg = ConnectorDialog()
+    qtbot.addWidget(dlg)
+    dlg._type.setCurrentText(connector_type)
+    assert dlg._strava_hint.isHidden() is not shown
+    assert text in dlg._strava_hint.text()
+    assert dlg._client_id_spin.isHidden() is (connector_type != "strava")
+
+
+def test_connector_dialog_changing_strava_to_web_keeps_the_uid(qtbot) -> None:
+    entry = ConnectorEntry(id="Strava Denis", uid="u1", type="strava")
+    dlg = ConnectorDialog(entry=entry)
+    qtbot.addWidget(dlg)
+    dlg._type.setCurrentText("strava_web")
+    result = dlg.result_entry()
+    assert (result.type, result.uid, result.client_id) == ("strava_web", "u1", 0)
 
 
 def test_connector_dialog_intervals_icu_uses_a_credential(qtbot) -> None:

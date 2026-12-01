@@ -16,6 +16,7 @@ from app.core.config import (
     RideWithGpsConnectorConfig,
     RunalyzeConnectorConfig,
     StravaConnectorConfig,
+    StravaWebConnectorConfig,
     SyncGroupConfig,
     load_config,
 )
@@ -858,6 +859,48 @@ def test_polar_cannot_be_a_destination(tmp_path: Path) -> None:
             "id": "g",
             "sources": [{"id": "garmin", "priority": 1}],
             "destinations": ["polar"],
+        }
+    ]
+    with pytest.raises(ConfigError, match="can only be a source"):
+        load_config(_write(tmp_path, data))
+
+
+_STRAVA_WEB_CONNECTOR: dict = {
+    "id": "strava",
+    "uid": "strava-denis",
+    "type": "strava_web",
+    "credential_service": "Strava web",
+    "credential_url": "https://www.strava.com",
+    "credential_login": "1613761",
+}
+
+
+def test_strava_web_connector(tmp_path: Path) -> None:
+    data = {**_minimal(), "connectors": [_STRAVA_WEB_CONNECTOR, _LOCAL_CONNECTOR]}
+    data["sync_groups"] = [
+        {
+            "id": "g",
+            "sources": [{"id": "strava", "priority": 1}],
+            "destinations": ["local"],
+        }
+    ]
+    c = load_config(_write(tmp_path, data)).connectors[0]
+    assert c == StravaWebConnectorConfig(
+        id="strava",
+        uid="strava-denis",
+        credential=CredentialRequest(
+            service="Strava web", url="https://www.strava.com", login="1613761"
+        ),
+    )
+
+
+def test_strava_web_cannot_be_a_destination(tmp_path: Path) -> None:
+    data = {**_minimal(), "connectors": [_GARMIN_CONNECTOR, _STRAVA_WEB_CONNECTOR]}
+    data["sync_groups"] = [
+        {
+            "id": "g",
+            "sources": [{"id": "garmin", "priority": 1}],
+            "destinations": ["strava"],
         }
     ]
     with pytest.raises(ConfigError, match="can only be a source"):

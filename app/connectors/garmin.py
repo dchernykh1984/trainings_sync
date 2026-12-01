@@ -337,27 +337,34 @@ class GarminConnector(ServiceConnector):
         media: tuple[MediaItem, ...],
         task_name: str | None = None,
     ) -> None:
-        if not media:
-            return
-        await asyncio.sleep(_PHOTO_SETTLE_S)
-        media = await self._cap_to_garmin_limit(media, activity_external_id, task_name)
         log = self._tracker.sync_logger
         account = self._credentials.login
-        for i, photo in enumerate(media, 1):
-            if photo.media_type != "photo":
-                if log:
-                    log.warning(
-                        f"[garmin] Upload ({account}): {activity_external_id!r}"
-                        f" - skipped media #{i}"
-                        f" (unsupported type: {photo.media_type!r})"
-                    )
-                if task_name:
-                    await self._tracker.warn(
-                        task_name,
-                        f"{activity_external_id!r}: media #{i} skipped"
-                        f" (type {photo.media_type!r} not supported by Garmin)",
-                    )
+        # Garmin takes photos only, and its limit is on photos: a video is set
+        # aside before the limit, so that it never takes a photo's place.
+        photos: list[MediaItem] = []
+        for i, item in enumerate(media, 1):
+            if item.media_type == "photo":
+                photos.append(item)
                 continue
+            if log:
+                log.warning(
+                    f"[garmin] Upload ({account}): {activity_external_id!r}"
+                    f" - skipped media #{i}"
+                    f" (unsupported type: {item.media_type!r})"
+                )
+            if task_name:
+                await self._tracker.warn(
+                    task_name,
+                    f"{activity_external_id!r}: media #{i} skipped"
+                    f" (type {item.media_type!r} not supported by Garmin)",
+                )
+        if not photos:
+            return
+        await asyncio.sleep(_PHOTO_SETTLE_S)
+        capped = await self._cap_to_garmin_limit(
+            tuple(photos), activity_external_id, task_name
+        )
+        for i, photo in enumerate(capped, 1):
             try:
                 await self._upload_single_photo(
                     client, activity_id, activity_external_id, photo, i, task_name

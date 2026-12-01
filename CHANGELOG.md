@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/dchernykh1984/trainings_sync/compare/v0.6.0...v0.6.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **gui:** keep an edit of a credential in use as a new account ([7531322](https://github.com/dchernykh1984/trainings_sync/commit/75313225b7b6766395af92f85138e7715154da24))
+* **strava:** list a web session's whole history, 20 activities a page ([571df27](https://github.com/dchernykh1984/trainings_sync/commit/571df277dde1d1a240cd182a1f1c586b164044a9))
+
 ## [0.6.0](https://github.com/dchernykh1984/trainings_sync/compare/v0.5.2...v0.6.0) (2026-12-01)
 
 

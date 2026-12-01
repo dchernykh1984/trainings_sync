@@ -212,7 +212,12 @@ uv run trainings-sync \
 
 #### Getting Strava credentials
 
-1. Register your app at [strava.com/settings/api](https://www.strava.com/settings/api) (free, no approval needed). Note your **Client ID** and **Client Secret**.
+1. Register your app at [strava.com/settings/api](https://www.strava.com/settings/api). Note your **Client ID** and **Client Secret**.
+   Since 2026 Strava gives an API application only to an account with a paid subscription, one
+   application per account, and a new application lets in only its own owner. Every program that
+   uses one application shares its refresh token, so one program refreshing it signs the others
+   out: give trainings-sync an application of its own. Without one, use
+   [Strava without the API](#strava-without-the-api-web-sign-in) instead.
 
 2. Open the following URL in a browser (replace `YOUR_CLIENT_ID`):
    ```
@@ -267,9 +272,73 @@ request:
 When a limit is reached, the sync automatically pauses and resumes after the window resets. Your app's
 current limits are shown at [strava.com/settings/api](https://www.strava.com/settings/api).
 
-**What a Strava activity becomes:** Strava does not hand out the file an activity was recorded in,
+**What a Strava activity becomes:** the API does not hand out the file an activity was recorded in,
 so trainings-sync rebuilds one from Strava's data streams: a GPX for a track without power, a TCX
-when the activity has power (a GPX has no place for it) or no track.
+when the activity has power (a GPX has no place for it) or no track. The `strava_web` type below
+downloads the original file instead.
+
+### Strava without the API (web sign-in)
+
+Strava can be reached two ways, one connector type each, and they are told apart everywhere: the
+connector list shows `[strava]` or `[strava_web]`, and the log and progress lines say `Strava` or
+`Strava web`.
+
+| | `strava` (API) | `strava_web` (browser session) |
+| --- | --- | --- |
+| Needs | An API application of your own (a paid subscription) and its refresh token | A Strava account and Google Chrome |
+| Signs in | By itself, every run | By hand in a Chrome window, about once a month |
+| Downloads | A file rebuilt from data streams, with photos | The original file (FIT, TCX or GPX), no photos |
+| Uploads | Yes | No - a source only |
+| Wellness data | Yes | No |
+| Rests on | Strava's published API and its rate limits | strava.com's own pages, which are no API |
+
+`strava_web` reads Strava the way a browser does: the activity list of "My Activities" and each
+activity's original file (`/activities/<id>/export_original`). Where Strava has no original (an
+activity recorded in Strava's own app, say) it takes Strava's GPX export, and where there is no
+track at all, a minimal TCX.
+
+**Its limits - read them before you use it:**
+
+- **You sign in by hand, about once a month.** Strava's login page has a reCAPTCHA that turns away
+  a password typed in by a program, so you sign in yourself in a Chrome window, and the session
+  lasts about a month. After that its login fails with "the Strava web session has run out", and,
+  as with any source whose login fails, the whole run stops there - Garmin and the other services
+  too - until you sign in again. The log warns three days ahead; an unattended sync stops working
+  when the session runs out.
+- **It needs Google Chrome**, installed, for the sign-in (Selenium opens it). Syncing itself
+  opens no browser.
+- **It is not a published API.** It reads strava.com's own pages, which Strava can change at any
+  time and so break this type without notice.
+- **Strava's terms do not allow it.** They forbid reading strava.com by a program. It reads at
+  most one page a second, as a person clicking through would, but the risk to the account is
+  yours.
+- **It only downloads.** It is only a source: no uploads, no photos, no wellness data. To get
+  activities into Strava, upload them to Garmin Connect and let Garmin send them on to Strava,
+  or use the `strava` type.
+- **The saved session opens the whole account**, not just its activities. It is kept in plain
+  text in `credentials.json`, like the other passwords (KeePass cannot take it, as it is written
+  by the sign-in): keep that file to yourself.
+
+**Setting it up (GUI):**
+
+1. **Credentials** tab -> **Add** -> **Sign in to Strava (web)...**. A Chrome window opens on
+   Strava's login page; sign in there. It closes by itself once you are in, and the dialog fills
+   in the URL `https://www.strava.com`, your athlete id as *Login* and the session as the
+   password. Name the account and click **OK**.
+2. **Configuration** tab -> add a connector of type `strava_web` and pick that account.
+3. Use it as a source in a sync group.
+
+To sign in again, edit the same account and press **Sign in to Strava (web)...** once more. The
+CLI reads such an account from a `--creds-json` file in the same format: sign in in the GUI and
+pass its `credentials.json` (in `~/.config/trainings-sync/`), or copy the entry into your own
+file.
+
+**Switching an existing Strava connector:** edit it and change its type from `strava` to
+`strava_web` (or back). It keeps its uid, so what it already downloaded stays its own and is not
+downloaded again; *Force re-download* replaces those files with the originals. Both types report
+the Strava athlete at login, and trainings-sync remembers the athlete of each connector (in
+`accounts.json` in the cache folder): a session signed in to another Strava account then fails
+its login instead of mixing that account's activities into this connector's history.
 
 ### intervals.icu
 
@@ -570,8 +639,11 @@ shown in the table:
   if set); only the file path is stored, never the KeePass master password.
 
 For Garmin, *Login* is your Garmin email and the password is your Garmin
-password. For Strava, *Login* is your Client Secret and the password is the
+password. For Strava through the API, *Login* is your Client Secret and the password is the
 refresh token (see [Getting Strava credentials](#getting-strava-credentials)).
+For Strava through a browser session, press **Sign in to Strava (web)...** instead of typing
+anything: it fills in the URL, *Login* and the password (see
+[Strava without the API](#strava-without-the-api-web-sign-in)).
 For intervals.icu, pick the `https://intervals.icu/api/v1` URL; *Login* is your
 athlete id (empty for the owner of the key) and the password is the API key (see
 [intervals.icu](#intervalsicu)). For Ride with GPS, pick the
@@ -596,8 +668,9 @@ the connectors so you can detach it first.
 Build the sync configuration visually:
 
 - **Connectors** - add each data source/destination. Give it a **Name** (used to
-  reference it from sync groups) and a **Type** (`garmin`, `strava`,
-  `intervals_icu`, `ride_with_gps`, `runalyze`, `polar`, or `local_folder`). For a service pick a
+  reference it from sync groups) and a **Type** (`garmin`, `strava`, `strava_web`,
+  `intervals_icu`, `ride_with_gps`, `runalyze`, `polar`, or `local_folder`; under the two
+  Strava types the dialog says how they differ). For a service pick a
   **Credentials** account from the dropdown (populated from the Credentials
   tab) - its URL and login come from that account. For a local folder pick the directory with **Browse...** (or type
   the path). A connector used by a sync group cannot be deleted until you remove

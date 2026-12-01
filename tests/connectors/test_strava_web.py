@@ -10,7 +10,7 @@ import pytest
 import requests
 
 from app.connectors import strava_web
-from app.connectors.base import ActivityMeta
+from app.connectors.base import ActivityMeta, TransientDownloadError
 from app.connectors.strava_web import (
     StravaWebConnector,
     StravaWebSessionError,
@@ -18,6 +18,7 @@ from app.connectors.strava_web import (
     _to_meta,
     current_athlete,
     load_cookies,
+    page_photos,
     session_expiry,
 )
 from app.credentials.base import Credentials
@@ -415,23 +416,28 @@ async def test_list_refuses_an_answer_without_models(
 # ---------------------------------------------------------------------------
 
 
+_NO_PHOTOS = _html("<html>activity</html>")
+
+
 async def test_download_takes_the_original_file(
     connector: StravaWebConnector, http: MagicMock
 ) -> None:
     connector._descriptions["21185207541"] = "Easy spin"
-    http.return_value = resp(content=FIT)
+    http.side_effect = [resp(content=FIT), _NO_PHOTOS]
     activity = await connector.download_activity(_META)
     assert (activity.content, activity.format) == (FIT, "fit")
     assert activity.description == "Easy spin"
+    assert activity.media == ()
     assert calls(http) == [
-        ("GET", "https://www.strava.com/activities/21185207541/export_original")
+        ("GET", "https://www.strava.com/activities/21185207541/export_original"),
+        ("GET", "https://www.strava.com/activities/21185207541"),
     ]
 
 
 async def test_download_without_an_original_takes_the_gpx(
     connector: StravaWebConnector, http: MagicMock
 ) -> None:
-    http.side_effect = [resp(404), resp(content=_GPX)]
+    http.side_effect = [resp(404), resp(content=_GPX), _NO_PHOTOS]
     activity = await connector.download_activity(_META)
     assert (activity.content, activity.format) == (_GPX, "gpx")
     assert calls(http)[1][1].endswith("/export_gpx")
@@ -440,7 +446,7 @@ async def test_download_without_an_original_takes_the_gpx(
 async def test_download_without_any_file_builds_a_minimal_tcx(
     connector: StravaWebConnector, http: MagicMock, log: MagicMock
 ) -> None:
-    http.side_effect = [_html("<html>activity</html>"), resp(404)]
+    http.side_effect = [_html("<html>activity</html>"), resp(404), _NO_PHOTOS]
     activity = await connector.download_activity(_META)
     assert activity.format == "tcx"
     assert b"created by trainings-sync" in activity.content
@@ -460,6 +466,124 @@ async def test_download_on_a_refused_session(
 ) -> None:
     http.return_value = resp(401)
     with pytest.raises(StravaWebSessionError, match="HTTP 401"):
+        await connector.download_activity(_META)
+
+
+def _photos_page(*photos: object) -> requests.Response:
+    script = f"<script>\n var photosJson = {json.dumps(list(photos))};\n</script>"
+    return _html(f"<html>{script}</html>")
+
+
+_PHOTO_A = {
+    "id": 1,
+    "media_type": 1,
+    "caption_escaped": "At the &quot;top&quot;",
+    "large": "https://cdn.test/a-1536x2048.jpg",
+    "thumbnail": "https://cdn.test/a-small.jpg",
+}
+_PHOTO_B = {
+    "id": 2,
+    "media_type": 2,
+    "caption_escaped": "",
+    "large": "https://cdn.test/b.jpg",
+}
+
+
+def test_page_photos_takes_a_video_as_its_still() -> None:
+    video = {
+        "large": "https://cdn.test/v.mp4",
+        "thumbnail": "https://cdn.test/v.jpg",
+        "video": "https://cdn.test/v.mp4",
+    }
+    only_video = {"large": "https://cdn.test/w.mp4", "video": "https://cdn.test/w.mp4"}
+    page = _photos_page(video, only_video)
+    assert page_photos(page.text) == [("https://cdn.test/v.jpg", None)]
+
+
+def test_page_photos_reads_the_photo_list() -> None:
+    page = _photos_page(_PHOTO_A, _PHOTO_B, {"large": None, "thumbnail": ""}, "x")
+    assert page_photos(page.text) == [
+        ("https://cdn.test/a-1536x2048.jpg", 'At the "top"'),
+        ("https://cdn.test/b.jpg", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "page", ["<html></html>", "var photosJson = [broken", "var photosJson = {};"]
+)
+def test_page_photos_none_without_a_list(page: str) -> None:
+    assert page_photos(page) == []
+
+
+async def test_download_takes_the_photos_on_the_page(
+    connector: StravaWebConnector, http: MagicMock
+) -> None:
+    http.side_effect = [resp(content=FIT), _photos_page(_PHOTO_A, _PHOTO_B)]
+    fetched: list[str] = []
+
+    def fetch(url: str, timeout: float, log_fn: object = None) -> bytes:
+        fetched.append(url)
+        return b"jpeg:" + url.encode()
+
+    with patch.object(strava_web, "_fetch_url_bytes", fetch):
+        activity = await connector.download_activity(_META)
+    assert fetched == ["https://cdn.test/a-1536x2048.jpg", "https://cdn.test/b.jpg"]
+    assert [(m.media_type, m.caption, m.url) for m in activity.media] == [
+        ("photo", 'At the "top"', "https://cdn.test/a-1536x2048.jpg"),
+        ("photo", None, "https://cdn.test/b.jpg"),
+    ]
+    assert activity.media[0].content == b"jpeg:https://cdn.test/a-1536x2048.jpg"
+
+
+def _http_error(status: int) -> requests.HTTPError:
+    return requests.HTTPError(response=resp(status))
+
+
+async def test_download_skips_a_photo_that_is_gone(
+    connector: StravaWebConnector, http: MagicMock, log: MagicMock
+) -> None:
+    http.side_effect = [resp(content=FIT), _photos_page(_PHOTO_A, _PHOTO_B)]
+
+    def fetch(url: str, timeout: float, log_fn: object = None) -> bytes:
+        if "a-" in url:
+            raise _http_error(404)
+        return b"jpeg"
+
+    with patch.object(strava_web, "_fetch_url_bytes", fetch):
+        activity = await connector.download_activity(_META)
+    assert [m.url for m in activity.media] == ["https://cdn.test/b.jpg"]
+    assert "photo #1 unavailable (404)" in logged(log, "warning")
+
+
+@pytest.mark.parametrize("error", [_http_error(503), requests.ConnectionError("reset")])
+async def test_download_retries_later_when_a_photo_fails(
+    connector: StravaWebConnector, http: MagicMock, error: Exception
+) -> None:
+    http.side_effect = [resp(content=FIT), _photos_page(_PHOTO_A)]
+
+    def fetch(url: str, timeout: float, log_fn: object = None) -> bytes:
+        raise error
+
+    with (
+        patch.object(strava_web, "_fetch_url_bytes", fetch),
+        pytest.raises(TransientDownloadError),
+    ):
+        await connector.download_activity(_META)
+
+
+async def test_download_without_the_activity_page_has_no_photos(
+    connector: StravaWebConnector, http: MagicMock
+) -> None:
+    http.side_effect = [resp(content=FIT), resp(404)]
+    activity = await connector.download_activity(_META)
+    assert activity.media == ()
+
+
+async def test_download_photos_on_a_refused_session(
+    connector: StravaWebConnector, http: MagicMock
+) -> None:
+    http.side_effect = [resp(content=FIT), resp(403)]
+    with pytest.raises(StravaWebSessionError, match="HTTP 403"):
         await connector.download_activity(_META)
 
 

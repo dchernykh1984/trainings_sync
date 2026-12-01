@@ -287,7 +287,7 @@ connector list shows `[strava]` or `[strava_web]`, and the log and progress line
 | --- | --- | --- |
 | Needs | An API application of your own (a paid subscription) and its refresh token | A Strava account and Google Chrome |
 | Signs in | By itself, every run | By hand in a Chrome window, about once a month |
-| Downloads | A file rebuilt from data streams, with photos | The original file (FIT, TCX or GPX), no photos |
+| Downloads | A file rebuilt from data streams, with photos | The original file (FIT, TCX or GPX), with photos |
 | Uploads | Yes | No - a source only |
 | Wellness data | Yes | No |
 | Rests on | Strava's published API and its rate limits | strava.com's own pages, which are no API |
@@ -295,7 +295,9 @@ connector list shows `[strava]` or `[strava_web]`, and the log and progress line
 `strava_web` reads Strava the way a browser does: the activity list of "My Activities" and each
 activity's original file (`/activities/<id>/export_original`). Where Strava has no original (an
 activity recorded in Strava's own app, say) it takes Strava's GPX export, and where there is no
-track at all, a minimal TCX.
+track at all, a minimal TCX. The photos come from the activity's page, in the size the API gives
+(2048 pixels on the long side), one more page read for each activity downloaded; a video comes
+as its still image, as through the API.
 
 **Its limits - read them before you use it:**
 
@@ -315,7 +317,7 @@ track at all, a minimal TCX.
 - **A long history lists slowly.** strava.com gives 20 activities a page, so a run from the first
   activity reads every page each time: 4-5 minutes for 5000 activities. A start date set in
   the config keeps it to the pages it needs.
-- **It only downloads.** It is only a source: no uploads, no photos, no wellness data. To get
+- **It only downloads.** It is only a source: no uploads, no wellness data. To get
   activities into Strava, upload them to Garmin Connect and let Garmin send them on to Strava,
   or use the `strava` type.
 - **The saved session opens the whole account**, not just its activities. It is kept in plain

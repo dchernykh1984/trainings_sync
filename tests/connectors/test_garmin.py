@@ -1673,17 +1673,19 @@ class TestUploadActivityPhotos:
         assert "5" in warn_msg
         assert "3" in warn_msg
 
-    async def test_mixed_media_limit_applies_to_total_count(
+    async def test_videos_do_not_count_toward_the_photo_limit(
         self, logged_in: GarminConnector, mock_client: MagicMock
     ) -> None:
         post = {"activityId": 99999, "startTimeGMT": "2026-01-01 08:00:00"}
         mock_client.get_activities_by_date.side_effect = [[], [post]]
-        # 2 photos + 2 videos = 4 total; limit is 3 -> only first 3 passed to loop
+        # 3 photos + 2 videos with a limit of 3: Garmin takes no video, so all
+        # 3 photos go up - a video ahead of them takes no photo's place.
         mixed = (
             MediaItem(content=b"p1", media_type="photo"),
             MediaItem(content=b"v1", media_type="video"),
             MediaItem(content=b"p2", media_type="photo"),
             MediaItem(content=b"v2", media_type="video"),
+            MediaItem(content=b"p3", media_type="photo"),
         )
         activity = Activity(
             external_id="12345",
@@ -1708,8 +1710,8 @@ class TestUploadActivityPhotos:
             ),
         ):
             await logged_in.upload_activity(activity)
-        # Only photos from the first 3 items are uploaded (v1 is skipped as video)
-        assert mock_upload_photo.call_count == 2
+        uploaded = [c.args[2] for c in mock_upload_photo.call_args_list]
+        assert uploaded == [b"p1", b"p2", b"p3"]
 
 
 class TestGarminMediaUploadSupport:

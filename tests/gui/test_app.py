@@ -807,7 +807,7 @@ def _store_with_connector_using_garmin(store: ConfigStore) -> None:
     )
 
 
-def test_credentials_tab_edit_identity_of_used_credential_is_blocked(
+def test_credentials_tab_edit_identity_of_used_credential_is_kept(
     qtbot, monkeypatch, store: ConfigStore
 ) -> None:
     from PySide6.QtWidgets import QMessageBox
@@ -824,13 +824,48 @@ def test_credentials_tab_edit_identity_of_used_credential_is_blocked(
     monkeypatch.setattr(
         gui_app, "CredentialDialog", lambda **kw: _FakeCredentialDialog(renamed)
     )
-    warned: list[bool] = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(True))
+    asked: list[bool] = []
+
+    def decline(*_a: object, **_k: object) -> QMessageBox.StandardButton:
+        asked.append(True)
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "question", decline)
     tab._table.selectRow(0)
     tab._edit()
 
-    assert warned == [True]
-    assert store.load_credentials()[0].login == "me@x"  # unchanged
+    assert asked == [True]
+    assert [c.login for c in store.load_credentials()] == ["me@x"]  # unchanged
+
+
+def test_credentials_tab_edit_of_used_credential_can_be_kept_as_new(
+    qtbot, monkeypatch, store: ConfigStore
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    import app.gui.app as gui_app
+
+    _store_with_connector_using_garmin(store)
+    tab = CredentialsTab(store)
+    qtbot.addWidget(tab)
+
+    # A Strava web sign-in pressed in the dialog of an account in use.
+    signed_in = CredentialEntry("Strava web", "https://www.strava.com", "1", "[]")
+    monkeypatch.setattr(
+        gui_app, "CredentialDialog", lambda **kw: _FakeCredentialDialog(signed_in)
+    )
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
+    )
+    tab._table.selectRow(0)
+    tab._edit()
+
+    saved = store.load_credentials()
+    assert [(c.service, c.login) for c in saved] == [
+        ("Garmin Connect", "me@x"),
+        ("Strava web", "1"),
+    ]
+    assert tab._table.rowCount() == 2
 
 
 def test_credentials_tab_edit_password_of_used_credential_is_allowed(

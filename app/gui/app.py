@@ -759,15 +759,24 @@ class CredentialsTab(QWidget):
         if identity_changed:
             using = self._connectors_using_credential(old)
             if using:
+                # Refusing outright would throw away what was entered - a
+                # Strava web sign-in, say - so offer to keep it as a new one.
                 connectors = ", ".join(repr(c) for c in using)
-                QMessageBox.warning(
+                reply = QMessageBox.question(
                     self,
                     "Credential in use",
                     f"Credential {old.service!r} is used by connector(s): "
-                    f"{connectors}.\n\nChanging its service, URL, or login would "
-                    "detach them. Update those connectors first, or edit only the "
-                    "password / KeePass file.",
+                    f"{connectors}. Changing its service, URL, or login would "
+                    "detach them, so it stays as it is.\n\nAdd what you entered "
+                    "as a new account instead? Then pick it in those connectors "
+                    "(for a Strava web sign-in, also change their type to "
+                    "strava_web): a connector keeps its history whichever "
+                    "account it uses.",
                 )
+                if reply == QMessageBox.StandardButton.Yes:
+                    self._entries.append(new)
+                    self._store.save_credentials(self._entries)
+                    self._refresh_table()
                 return
         self._entries[row] = new
         self._store.save_credentials(self._entries)

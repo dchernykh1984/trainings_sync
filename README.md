@@ -664,7 +664,12 @@ back, which a read-only KeePass file cannot store.
 same format as `--creds-json`) as manual accounts, replacing the current list.
 
 A credential that is referenced by a connector cannot be deleted; the GUI names
-the connectors so you can detach it first.
+the connectors so you can detach it first. Its service, URL and login cannot be
+changed either, as that would detach them too: such an edit is offered as a new
+account instead, which you then pick in the connectors. That is also how a Strava
+web sign-in made in the dialog of the Strava API account is kept - an account
+holds only a secret, and the connector keeps the history whichever account it
+uses.
 
 ### Configuration tab
 

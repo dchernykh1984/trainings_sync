@@ -312,6 +312,9 @@ track at all, a minimal TCX.
 - **Strava's terms do not allow it.** They forbid reading strava.com by a program. It reads at
   most one page a second, as a person clicking through would, but the risk to the account is
   yours.
+- **A long history lists slowly.** strava.com gives 20 activities a page, so a run from the first
+  activity reads every page each time: 4-5 minutes for 5000 activities. A start date set in
+  the config keeps it to the pages it needs.
 - **It only downloads.** It is only a source: no uploads, no photos, no wellness data. To get
   activities into Strava, upload them to Garmin Connect and let Garmin send them on to Strava,
   or use the `strava` type.

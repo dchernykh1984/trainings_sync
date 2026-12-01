@@ -287,7 +287,7 @@ connector list shows `[strava]` or `[strava_web]`, and the log and progress line
 | --- | --- | --- |
 | Needs | An API application of your own (a paid subscription) and its refresh token | A Strava account and Google Chrome |
 | Signs in | By itself, every run | By hand in a Chrome window, about once a month |
-| Downloads | A file rebuilt from data streams, with photos | The original file (FIT, TCX or GPX), with photos |
+| Downloads | A file rebuilt from data streams, with photos (a video as its still) | The original file (FIT, TCX or GPX), with photos and videos |
 | Uploads | Yes | No - a source only |
 | Wellness data | Yes | No |
 | Rests on | Strava's published API and its rate limits | strava.com's own pages, which are no API |
@@ -295,9 +295,13 @@ connector list shows `[strava]` or `[strava_web]`, and the log and progress line
 `strava_web` reads Strava the way a browser does: the activity list of "My Activities" and each
 activity's original file (`/activities/<id>/export_original`). Where Strava has no original (an
 activity recorded in Strava's own app, say) it takes Strava's GPX export, and where there is no
-track at all, a minimal TCX. The photos come from the activity's page, in the size the API gives
-(2048 pixels on the long side), one more page read for each activity downloaded; a video comes
-as its still image, as through the API.
+track at all, a minimal TCX. The photos and videos come from the activity's page, one more page
+read for each activity downloaded: each photo in the size the API gives (2048 pixels on the long
+side), and each video as the MP4 it was uploaded as (Strava keeps 30 seconds of it, about 40 MB
+at 1080p) next to its still, which comes as a photo, as through the API. The page names only the
+video's stream, so the MP4's address is worked out from it; should Strava move the file, the
+still alone comes, and the log says so. A local folder keeps the video (`video_<n>.mp4`); Garmin
+Connect takes photos only, so it gets the still, and the log notes each video it skipped.
 
 **Its limits - read them before you use it:**
 

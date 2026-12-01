@@ -840,9 +840,9 @@ _STRAVA_HINTS = {
     ),
     "strava_web": (
         "Strava through a browser session (no API): downloads each activity's"
-        " original file, with photos. Limits: you sign in by hand in Chrome,"
-        " about once a month; it reads strava.com addresses that are not a"
-        " published API, which Strava may change at any time and its terms do"
+        " original file, with photos and videos. Limits: you sign in by hand in"
+        " Chrome, about once a month; it reads strava.com addresses that are not"
+        " a published API, which Strava may change at any time and its terms do"
         " not allow; download only - no uploads or wellness data; the saved"
         " session opens the whole Strava account. Changing a connector between"
         " strava and strava_web keeps its history: the account is checked at"

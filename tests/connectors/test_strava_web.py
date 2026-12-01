@@ -18,7 +18,7 @@ from app.connectors.strava_web import (
     _to_meta,
     current_athlete,
     load_cookies,
-    page_photos,
+    page_media,
     session_expiry,
 )
 from app.credentials.base import Credentials
@@ -483,36 +483,57 @@ _PHOTO_A = {
 }
 _PHOTO_B = {
     "id": 2,
-    "media_type": 2,
+    "media_type": 1,
     "caption_escaped": "",
     "large": "https://cdn.test/b.jpg",
 }
+# A video as Strava's page lists it: a still, and the HLS playlist it plays.
+_VIDEO = {
+    "id": 3,
+    "media_type": 2,
+    "caption_escaped": "Descent",
+    "large": "https://v.cdn.test/k3y/thumbnails/k3y_1920x1080.jpg",
+    "thumbnail": "https://v.cdn.test/k3y/thumbnails/k3y_1920x1080.jpg",
+    "video": "https://v.cdn.test/k3y/hls/k3y.m3u8",
+    "duration": 30.0,
+}
+_VIDEO_STILL = "https://v.cdn.test/k3y/thumbnails/k3y_1920x1080.jpg"
+_VIDEO_FILE = "https://v.cdn.test/k3y/k3y.mp4"
 
 
-def test_page_photos_takes_a_video_as_its_still() -> None:
-    video = {
-        "large": "https://cdn.test/v.mp4",
+def test_page_media_reads_the_photo_list() -> None:
+    page = _photos_page(_PHOTO_A, _PHOTO_B, {"large": None, "thumbnail": ""}, "x")
+    assert page_media(page.text) == [
+        ("photo", "https://cdn.test/a-1536x2048.jpg", 'At the "top"'),
+        ("photo", "https://cdn.test/b.jpg", None),
+    ]
+
+
+def test_page_media_gives_a_video_its_still_and_its_uploaded_file() -> None:
+    assert page_media(_photos_page(_VIDEO).text) == [
+        ("photo", _VIDEO_STILL, "Descent"),
+        ("video", _VIDEO_FILE, "Descent"),
+    ]
+
+
+def test_page_media_never_takes_a_video_for_a_photo() -> None:
+    # A playlist of another shape says nothing of where the file is.
+    odd = {
+        "large": "https://cdn.test/v.m3u8",
         "thumbnail": "https://cdn.test/v.jpg",
-        "video": "https://cdn.test/v.mp4",
+        "video": "https://cdn.test/v.m3u8",
     }
     only_video = {"large": "https://cdn.test/w.mp4", "video": "https://cdn.test/w.mp4"}
-    page = _photos_page(video, only_video)
-    assert page_photos(page.text) == [("https://cdn.test/v.jpg", None)]
-
-
-def test_page_photos_reads_the_photo_list() -> None:
-    page = _photos_page(_PHOTO_A, _PHOTO_B, {"large": None, "thumbnail": ""}, "x")
-    assert page_photos(page.text) == [
-        ("https://cdn.test/a-1536x2048.jpg", 'At the "top"'),
-        ("https://cdn.test/b.jpg", None),
+    assert page_media(_photos_page(odd, only_video).text) == [
+        ("photo", "https://cdn.test/v.jpg", None)
     ]
 
 
 @pytest.mark.parametrize(
     "page", ["<html></html>", "var photosJson = [broken", "var photosJson = {};"]
 )
-def test_page_photos_none_without_a_list(page: str) -> None:
-    assert page_photos(page) == []
+def test_page_media_none_without_a_list(page: str) -> None:
+    assert page_media(page) == []
 
 
 async def test_download_takes_the_photos_on_the_page(
@@ -533,6 +554,49 @@ async def test_download_takes_the_photos_on_the_page(
         ("photo", None, "https://cdn.test/b.jpg"),
     ]
     assert activity.media[0].content == b"jpeg:https://cdn.test/a-1536x2048.jpg"
+
+
+async def test_download_takes_a_video_with_its_still(
+    connector: StravaWebConnector, http: MagicMock
+) -> None:
+    http.side_effect = [resp(content=FIT), _photos_page(_VIDEO)]
+    bounds: list[float] = []
+    real_bound = strava_web._run_with_timeout
+
+    async def bound(coro: object, timeout_s: float = 30.0) -> object:
+        bounds.append(timeout_s)
+        return await real_bound(coro, timeout_s)  # type: ignore[arg-type]
+
+    def fetch(url: str, timeout: float, log_fn: object = None) -> bytes:
+        return b"mp4" if url.endswith(".mp4") else b"jpeg"
+
+    with (
+        patch.object(strava_web, "_fetch_url_bytes", fetch),
+        patch.object(strava_web, "_run_with_timeout", bound),
+    ):
+        activity = await connector.download_activity(_META)
+    assert [(m.media_type, m.url, m.content) for m in activity.media] == [
+        ("photo", _VIDEO_STILL, b"jpeg"),
+        ("video", _VIDEO_FILE, b"mp4"),
+    ]
+    # A whole video gets longer than a photo before it counts as stalled.
+    assert bounds == [strava_web._PHOTO_TIMEOUT_S, strava_web._VIDEO_TIMEOUT_S]
+
+
+async def test_download_keeps_the_still_of_a_video_that_is_gone(
+    connector: StravaWebConnector, http: MagicMock, log: MagicMock
+) -> None:
+    http.side_effect = [resp(content=FIT), _photos_page(_VIDEO)]
+
+    def fetch(url: str, timeout: float, log_fn: object = None) -> bytes:
+        if url.endswith(".mp4"):
+            raise _http_error(403)
+        return b"jpeg"
+
+    with patch.object(strava_web, "_fetch_url_bytes", fetch):
+        activity = await connector.download_activity(_META)
+    assert [m.media_type for m in activity.media] == ["photo"]
+    assert "video #2 unavailable (403)" in logged(log, "warning")
 
 
 def _http_error(status: int) -> requests.HTTPError:

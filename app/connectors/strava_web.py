@@ -5,8 +5,9 @@ only to a paid subscription; its refresh token is also shared by everything
 that uses the same application, so one program's refresh can sign another out.
 This connector instead reads what strava.com shows a signed-in athlete: the
 activity list of "My Activities", each activity's original file (the FIT, TCX
-or GPX it was uploaded as, not one rebuilt from data streams) and the photos on
-its page, in the size the API gives (2048 pixels on the long side).
+or GPX it was uploaded as, not one rebuilt from data streams) and the photos and
+videos on its page: each photo in the size the API gives (2048 pixels on the long
+side), each video as the MP4 it was uploaded as, with its still as a photo.
 
 Its limits, which the README spells out as well:
 - it signs in by hand, in a Chrome window (app/connectors/strava_web_sign_in.py),
@@ -30,7 +31,7 @@ import json
 import re
 import time
 from datetime import date, datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 import requests
 
@@ -66,9 +67,17 @@ _USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 _CURRENT_ATHLETE = re.compile(r"new Strava\.Models\.CurrentAthlete\(")
-# An activity's page lists its photos in a script: var photosJson = [...];
+# An activity's page lists its photos and videos in a script:
+# var photosJson = [...];
 _PHOTOS_JSON = re.compile(r"\bphotosJson\s*=\s*")
+# A video's HLS playlist, which the page plays (720p at most), sits next to
+# the MP4 that was uploaded: https://<cdn>/<key>/hls/<key>.m3u8 has the file
+# at https://<cdn>/<key>/<key>.mp4 (1080p for a phone's video).
+_HLS_PLAYLIST = re.compile(r"^(https://[^/]+/([^/]+))/hls/\2\.m3u8$")
 _PHOTO_TIMEOUT_S = 30.0
+# A whole video: Strava keeps 30 seconds, about 40 MB at 1080p.
+_VIDEO_TIMEOUT_S = 600.0
+MediaType = Literal["photo", "video"]
 _SIGN_IN_AGAIN = (
     "sign in to Strava again (Credentials tab: edit the account, then"
     " 'Sign in to Strava (web)...')"
@@ -95,10 +104,11 @@ def current_athlete(html: str) -> tuple[str, str] | None:
     return str(data["id"]), name
 
 
-def page_photos(page: str) -> list[tuple[str, str | None]]:
-    """The (url, caption) of each photo on an activity's page.
+def page_media(page: str) -> list[tuple[MediaType, str, str | None]]:
+    """The (type, url, caption) of each photo and video on an activity's page.
 
-    A video comes as its still image, as the API gives it too.
+    A video gives its still as a photo, as the API does, and then the MP4 it
+    was uploaded as (see _HLS_PLAYLIST).
     """
     match = _PHOTOS_JSON.search(page)
     if match is None:
@@ -107,22 +117,27 @@ def page_photos(page: str) -> list[tuple[str, str | None]]:
         photos, _ = json.JSONDecoder().raw_decode(page, match.end())
     except ValueError:
         return []
-    found: list[tuple[str, str | None]] = []
+    found: list[tuple[MediaType, str, str | None]] = []
     for photo in photos if isinstance(photos, list) else []:
         if not isinstance(photo, dict):
             continue
+        caption = html.unescape(str(photo.get("caption_escaped") or "")).strip()
+        video = photo.get("video")
         # A video's still, never the video itself: that is no photo.
         url = next(
             (
                 u
                 for u in (photo.get("large"), photo.get("thumbnail"))
-                if isinstance(u, str) and u and u != photo.get("video")
+                if isinstance(u, str) and u and u != video
             ),
             None,
         )
         if url is not None:
-            caption = html.unescape(str(photo.get("caption_escaped") or "")).strip()
-            found.append((url, caption or None))
+            found.append(("photo", url, caption or None))
+        playlist = _HLS_PLAYLIST.match(video) if isinstance(video, str) else None
+        if playlist is not None:
+            mp4 = f"{playlist.group(1)}/{playlist.group(2)}.mp4"
+            found.append(("video", mp4, caption or None))
     return found
 
 
@@ -390,11 +405,11 @@ class StravaWebConnector(HttpApiConnector):
             content=content,
             format=fmt,
             description=self._descriptions.get(meta.external_id),
-            media=tuple(await self._fetch_photos(path)),
+            media=tuple(await self._fetch_media(path)),
         )
 
-    async def _fetch_photos(self, path: str) -> list[MediaItem]:
-        """The photos on the activity's page at `path`."""
+    async def _fetch_media(self, path: str) -> list[MediaItem]:
+        """The photos and videos on the activity's page at `path`."""
         log = self._tracker.sync_logger
         try:
             resp = await self._fetch_file(path)
@@ -406,7 +421,7 @@ class StravaWebConnector(HttpApiConnector):
                 + _SIGN_IN_AGAIN
             ) from exc
         items: list[MediaItem] = []
-        for i, (url, caption) in enumerate(page_photos(resp.text), 1):
+        for i, (kind, url, caption) in enumerate(page_media(resp.text), 1):
             try:
                 content = await _run_with_timeout(
                     asyncio.to_thread(
@@ -414,7 +429,8 @@ class StravaWebConnector(HttpApiConnector):
                         url,
                         _PHOTO_TIMEOUT_S,
                         log.debug if log else None,
-                    )
+                    ),
+                    _VIDEO_TIMEOUT_S if kind == "video" else _PHOTO_TIMEOUT_S,
                 )
             except requests.HTTPError as exc:
                 if _status(exc) not in (403, 404):
@@ -422,13 +438,13 @@ class StravaWebConnector(HttpApiConnector):
                 if log:
                     log.warning(
                         f"[Strava web] Download ({self.user_label}): {path}"
-                        f" - photo #{i} unavailable ({_status(exc)}), skipping"
+                        f" - {kind} #{i} unavailable ({_status(exc)}), skipping"
                     )
                 continue
             except requests.RequestException as exc:
                 raise TransientDownloadError(str(exc)) from exc
             items.append(
-                MediaItem(content=content, media_type="photo", caption=caption, url=url)
+                MediaItem(content=content, media_type=kind, caption=caption, url=url)
             )
         return items
 

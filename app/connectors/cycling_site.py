@@ -34,23 +34,40 @@ _LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
 def site_origin(site: str) -> str:
     """The site's own address, scheme and host: the API sits there, outside a reader
     page's language path (``https://host/ru/`` is ``https://host``)."""
-    address = urlparse(site)
-    host = (address.hostname or "").lower()
-    if address.scheme not in ("http", "https") or not host:
-        raise PermissionError(
-            f"the site's address is needed as https://host, not {site!r}"
-        )
+    needed = f"the site's address is needed as https://host, not {site!r}"
+    try:
+        address = urlparse(site)
+        host, port = (address.hostname or "").lower(), address.port
+    except ValueError:  # an address urllib cannot read: an open bracket, a port
+        raise PermissionError(needed) from None
+    # Nothing but the host and its port before the path: a user part or a
+    # backslash there sends a request elsewhere than the host read here.
+    if (
+        address.scheme not in ("http", "https")
+        or not host
+        or "@" in address.netloc
+        or "\\" in site
+    ):
+        raise PermissionError(needed)
     if address.scheme == "http" and host not in _LOCAL:
         raise PermissionError(
             f"use https://{host}: over http the token would cross the network"
             " unencrypted"
         )
-    return f"{address.scheme}://{address.netloc.lower()}"
+    # Built from what was read, not the address as typed.
+    shown = f"[{host}]" if ":" in host else host
+    return f"{address.scheme}://{shown}" + (f":{port}" if port else "")
 
 
 def _host_of(stored: str) -> str:
-    """The host of a stored account's address, written with its scheme or not."""
-    return urlparse(stored if "://" in stored else f"https://{stored}").netloc.lower()
+    """The host of a stored account's address, written with its scheme or not; ""
+    for one urllib cannot read."""
+    try:
+        return urlparse(
+            stored if "://" in stored else f"https://{stored}"
+        ).netloc.lower()
+    except ValueError:
+        return ""
 
 
 def _file_format(content: bytes) -> str | None:

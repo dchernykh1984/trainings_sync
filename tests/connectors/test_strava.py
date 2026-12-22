@@ -1108,6 +1108,37 @@ class TestUploadActivity:
             42, sport_type="VirtualRide"
         )
 
+    async def test_a_virtual_ride_s_type_failing_keeps_the_upload_and_its_description(
+        self, logged_in_with_log: StravaConnector, mock_client: MagicMock
+    ) -> None:
+        # (review) a failed type update failed the destination, the description lost
+        mock_uploader = MagicMock()
+        mock_uploader.activity_id = 42
+        mock_client.upload_activity.return_value = mock_uploader
+        mock_client.update_activity.side_effect = [RuntimeError("503"), None]
+        ride = Activity(
+            external_id="7",
+            name="Medeu",
+            sport_type="VirtualRide",
+            start_time=_DT,
+            content=b"<TrainingCenterDatabase/>",
+            format="tcx",
+            description="Kok-Tobe",
+        )
+        with patch(
+            "app.connectors.strava.asyncio.to_thread",
+            new_callable=AsyncMock,
+            side_effect=_call_sync,
+        ):
+            await logged_in_with_log.upload_activity(ride)
+
+        last = mock_client.update_activity.call_args.kwargs
+        assert last == {"description": "Kok-Tobe"}
+        log = logged_in_with_log._tracker.sync_logger
+        assert log is not None
+        warned = [c.args[0] for c in log.warning.call_args_list]  # type: ignore[attr-defined]
+        assert any("type not set (503)" in m for m in warned)
+
     async def test_skips_description_update_when_no_description(
         self, logged_in: StravaConnector, mock_client: MagicMock
     ) -> None:

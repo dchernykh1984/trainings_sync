@@ -109,7 +109,9 @@ class JsonFileProvider(CredentialProvider):
             )
 
         entry = matches[0]
-        return Credentials(login=entry["login"], password=entry["password"])
+        return Credentials(
+            login=entry["login"], password=entry["password"], url=entry["url"]
+        )
 
     def update_refresh_token(self, request: CredentialRequest, new_token: str) -> None:
         data = json.loads(self._path.read_text(encoding="utf-8"))

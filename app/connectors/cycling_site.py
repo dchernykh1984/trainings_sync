@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
 from app.connectors.base import Activity, ActivityMeta, ActivityUnavailableError
 from app.connectors.http_api import HttpApiConnector, _is_fit, _parse_start
@@ -23,6 +24,30 @@ _API = "/api/v1/virtual-ride"
 _PAGE = 100
 # What a ride of the virtual ride is, in the names the other services use.
 _SPORT = "VirtualRide"
+# A token crosses no network to this computer: plain http only there.
+_LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def site_origin(site: str) -> str:
+    """The site's own address, scheme and host: the API sits there, outside a reader
+    page's language path (``https://host/ru/`` is ``https://host``)."""
+    address = urlparse(site)
+    host = (address.hostname or "").lower()
+    if address.scheme not in ("http", "https") or not host:
+        raise PermissionError(
+            f"the site's address is needed as https://host, not {site!r}"
+        )
+    if address.scheme == "http" and host not in _LOCAL:
+        raise PermissionError(
+            f"use https://{host}: over http the token would cross the network"
+            " unencrypted"
+        )
+    return f"{address.scheme}://{address.netloc.lower()}"
+
+
+def _host_of(stored: str) -> str:
+    """The host of a stored account's address, written with its scheme or not."""
+    return urlparse(stored if "://" in stored else f"https://{stored}").netloc.lower()
 
 
 def _file_format(content: bytes) -> str | None:
@@ -40,12 +65,29 @@ class CyclingSiteConnector(HttpApiConnector):
         self, credentials: Credentials, tracker: TaskTracker, site: str
     ) -> None:
         super().__init__(tracker)
-        self._base_url = site.rstrip("/") + _API
-        # A token has no whitespace: a pasted trailing space would only cause a 401.
-        self._session.headers["Authorization"] = (
-            f"Bearer {credentials.password.strip()}"
-        )
+        self._site = site
+        self._credentials = credentials
         self._label = ""
+
+    def _sign_in(self) -> None:
+        """The site's address and the token, checked before the token goes anywhere:
+        only to the site its account was kept for -- a host that merely appears in
+        the stored address is another site."""
+        origin = site_origin(self._site)
+        stored = self._credentials.url
+        if not stored or _host_of(stored) != urlparse(origin).netloc:
+            raise PermissionError(
+                f"the account {self._credentials.login!r} is kept for"
+                f" {stored or 'no address'}, not {origin}"
+            )
+        token = self._credentials.password.strip()
+        if not token or any(ch.isspace() for ch in token):
+            raise PermissionError(
+                f"the token of {self._credentials.login!r} has a space or a line"
+                " break in it: keep the token alone as the password"
+            )
+        self._base_url = origin + _API
+        self._session.headers["Authorization"] = f"Bearer {token}"
 
     @property
     def user_label(self) -> str:
@@ -55,6 +97,7 @@ class CyclingSiteConnector(HttpApiConnector):
         task_name = await self._tracker.add_task("cycling-site: login", total=1)
         log = self._tracker.sync_logger
         try:
+            self._sign_in()
             # A token the site does not know answers 401; one whose e-mail is
             # not confirmed yet reads as a guest, who has no rides.
             me = (await self._request("GET", "/me")).json()

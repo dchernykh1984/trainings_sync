@@ -55,23 +55,63 @@ def http() -> MagicMock:
     return MagicMock()
 
 
+def _creds(token: str = _TOKEN, url: str = _SITE) -> Credentials:
+    return Credentials("rider", token, url=url)
+
+
 @pytest.fixture
 def connector(
     renderer: FakeRenderer, log: MagicMock, http: MagicMock
 ) -> CyclingSiteConnector:
-    c = CyclingSiteConnector(
-        Credentials("rider", _TOKEN), TaskTracker(renderer, sync_logger=log), _SITE
-    )
+    c = CyclingSiteConnector(_creds(), TaskTracker(renderer, sync_logger=log), _SITE)
     c._session = MagicMock(request=http)
+    c._sign_in()
     return c
 
 
-def test_every_call_goes_to_the_site_with_the_personal_token() -> None:
-    c = CyclingSiteConnector(
-        Credentials("rider", f" {_TOKEN}\n"), TaskTracker(FakeRenderer()), f"{_SITE}/"
-    )
+def _site(site: str = _SITE, **creds: str) -> CyclingSiteConnector:
+    return CyclingSiteConnector(_creds(**creds), TaskTracker(FakeRenderer()), site)
+
+
+def test_every_call_goes_to_the_site_s_own_address_with_the_personal_token() -> None:
+    # A reader page's address carries its language; the API sits outside it.
+    c = _site(f"{_SITE}/ru/", token=f" {_TOKEN}\n")
+    c._sign_in()
     assert c._session.headers["Authorization"] == f"Bearer {_TOKEN}"
     assert c._base_url == _API
+
+
+@pytest.mark.parametrize(
+    ("site", "stored", "said"),
+    [
+        ("universalbicycle.team", _SITE, "https://host"),
+        ("http://universalbicycle.team", "http://universalbicycle.team", "use https"),
+        ("https://universalbicycle.te", _SITE, "is kept for"),  # only its prefix
+        (_SITE, "https://universalbicycle.team.example", "is kept for"),
+        (_SITE, "", "is kept for"),
+    ],
+)
+async def test_the_token_goes_only_to_the_site_its_account_was_kept_for(
+    site: str, stored: str, said: str
+) -> None:
+    c = _site(site, url=stored)
+    c._session = MagicMock()
+    with pytest.raises(PermissionError, match=said):
+        await c.login()
+    c._session.request.assert_not_called()
+
+
+def test_an_account_kept_without_its_scheme_or_on_this_computer_is_the_site_s() -> None:
+    _site(url="UniversalBicycle.team/ru/")._sign_in()
+    local = _site("http://127.0.0.1:8000", url="http://127.0.0.1:8000")
+    local._sign_in()
+    assert local._base_url == "http://127.0.0.1:8000/api/v1/virtual-ride"
+
+
+def test_a_token_with_a_line_break_inside_is_refused_without_saying_it() -> None:
+    with pytest.raises(PermissionError, match="line break") as refused:
+        _site(token="SECRET-1\nSECOND")._sign_in()
+    assert "SECRET" not in str(refused.value)
 
 
 async def test_login_reads_who_the_token_is(

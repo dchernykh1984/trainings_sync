@@ -8,7 +8,6 @@ from pykeepass.exceptions import CredentialsError  # type: ignore[import-untyped
 
 from app.credentials.base import (
     CredentialRequest,
-    Credentials,
     CredentialsNotFoundError,
     InvalidMasterPasswordError,
 )
@@ -86,7 +85,8 @@ class TestGetCredentials:
 
         result = await provider.get_credentials(request)
 
-        assert result == Credentials(login="alice", password="s3cr3t")
+        assert (result.login, result.password) == ("alice", "s3cr3t")
+        assert result.url == "https://garmin.com"  # the address it was kept for
 
     async def test_raises_when_not_found(
         self, provider: KeePassProvider, mock_db: MagicMock, mock_open_db: None
@@ -144,7 +144,7 @@ class TestGetCredentials:
 
         result = await provider.get_credentials(request)
 
-        assert result == Credentials(login="alice", password="s3cr3t")
+        assert (result.login, result.password) == ("alice", "s3cr3t")
 
     async def test_service_field_is_ignored(
         self, provider: KeePassProvider, mock_db: MagicMock, mock_open_db: None
@@ -156,7 +156,7 @@ class TestGetCredentials:
 
         result = await provider.get_credentials(request)
 
-        assert result == Credentials(login="alice", password="s3cr3t")
+        assert (result.login, result.password) == ("alice", "s3cr3t")
 
     async def test_fails_on_invalid_master_password(
         self, provider: KeePassProvider, tracker: TaskTracker
@@ -232,9 +232,9 @@ class TestGetMany:
             results = await provider.get_many(requests)
             mock_to_thread.assert_called_once()
 
-        assert results == [
-            Credentials(login="alice", password="pass1"),
-            Credentials(login="bob", password="pass2"),
+        assert [(c.login, c.password) for c in results] == [
+            ("alice", "pass1"),
+            ("bob", "pass2"),
         ]
 
     async def test_raises_when_credential_not_found(

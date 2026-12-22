@@ -16,6 +16,9 @@ class CredentialRequest:
 class Credentials:
     login: str
     password: str
+    # The stored account's own address: a connector whose destination is an
+    # address (cycling_site) sends the password nowhere else.
+    url: str = ""
 
 
 @dataclass(frozen=True)

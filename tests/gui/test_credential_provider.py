@@ -39,7 +39,7 @@ def test_manual_credential_returns_inline_password() -> None:
             CredentialRequest("Garmin Connect", "https://connect.garmin.com", "me@x")
         )
     )
-    assert creds == Credentials(login="me@x", password="pw")
+    assert creds == Credentials("me@x", "pw", url="https://connect.garmin.com")
 
 
 def test_no_matching_entry_raises() -> None:

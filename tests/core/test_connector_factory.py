@@ -335,11 +335,13 @@ async def test_a_cycling_site_connector_goes_to_its_credential_s_address(
             service="My site", url="https://universalbicycle.team/", login="rider"
         ),
     )
-    provider = _FakeProvider([Credentials("rider", "personal-token")])
-    built = (await build_connectors(_cfg(connectors=(site,)), provider, tracker))[
-        "site"
-    ]
+    kept = Credentials("rider", "personal-token", url="https://universalbicycle.team")
+    connectors = await build_connectors(
+        _cfg(connectors=(site,)), _FakeProvider([kept]), tracker
+    )
+    built = connectors["site"]
     assert isinstance(built, CyclingSiteConnector)
+    built._sign_in()
     assert built._base_url == "https://universalbicycle.team/api/v1/virtual-ride"
     assert built._session.headers["Authorization"] == "Bearer personal-token"
 

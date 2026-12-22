@@ -77,7 +77,7 @@ class GuiCredentialProvider(CredentialProvider):
         task = await self._tracker.add_task(f"Credentials ({request.service})", total=1)
         await self._tracker.advance(task)
         await self._tracker.finish(task)
-        return Credentials(login=entry.login, password=entry.password)
+        return Credentials(login=entry.login, password=entry.password, url=entry.url)
 
     def update_refresh_token(self, request: CredentialRequest, new_token: str) -> None:
         for entry in self._entries:

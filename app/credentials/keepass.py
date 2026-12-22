@@ -95,4 +95,5 @@ class KeePassProvider(CredentialProvider):
         return Credentials(
             login=entry.username or "",
             password=entry.password or "",
+            url=entry.url or "",
         )

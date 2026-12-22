@@ -8,7 +8,6 @@ import pytest
 
 from app.credentials.base import (
     CredentialRequest,
-    Credentials,
     CredentialsNotFoundError,
 )
 from app.credentials.json_file import JsonFileProvider
@@ -73,7 +72,8 @@ class TestGetCredentials:
 
         result = await provider.get_credentials(request)
 
-        assert result == Credentials(login="alice", password="pass1")
+        assert (result.login, result.password) == ("alice", "pass1")
+        assert result.url == "https://garmin.com"  # the address it was kept for
 
     async def test_raises_when_not_found(self, tmp_path: Path) -> None:
         provider, _ = _make_provider(tmp_path)
@@ -122,7 +122,7 @@ class TestGetCredentials:
 
         result = await provider.get_credentials(request)
 
-        assert result == Credentials(login="alice", password="pass1")
+        assert (result.login, result.password) == ("alice", "pass1")
         assert _first_task(tracker).warnings != []
 
     async def test_fails_when_file_is_missing(self, tmp_path: Path) -> None:
@@ -213,7 +213,7 @@ class TestGetCredentials:
 
         result = await provider.get_credentials(request)
 
-        assert result == Credentials(login="alice", password="pass1")
+        assert (result.login, result.password) == ("alice", "pass1")
 
 
 class TestGetMany:
@@ -241,9 +241,9 @@ class TestGetMany:
 
         results = await provider.get_many(requests)
 
-        assert results == [
-            Credentials(login="alice", password="pass1"),
-            Credentials(login="bob", password="pass2"),
+        assert [(c.login, c.password) for c in results] == [
+            ("alice", "pass1"),
+            ("bob", "pass2"),
         ]
 
     async def test_raises_when_credential_not_found(self, tmp_path: Path) -> None:

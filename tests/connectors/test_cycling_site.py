@@ -182,6 +182,11 @@ async def test_the_history_is_read_page_after_page_until_it_passes_the_window(
     assert [c.kwargs["params"]["offset"] for c in http.call_args_list] == [0, 100]
 
 
+def test_the_site_is_asked_for_two_files_at_a_time() -> None:
+    # Each file is built as it is asked for, by a site of few threads.
+    assert CyclingSiteConnector._max_concurrent == 2
+
+
 async def test_a_full_page_older_than_the_window_ends_the_read(
     connector: CyclingSiteConnector, http: MagicMock
 ) -> None:

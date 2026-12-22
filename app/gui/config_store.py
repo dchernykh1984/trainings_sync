@@ -34,6 +34,7 @@ CONNECTOR_TYPES: tuple[str, ...] = (
     "ride_with_gps",
     "runalyze",
     "polar",
+    "cycling_site",
     "local_folder",
 )
 # The types that sign in with an account from the Credentials tab.

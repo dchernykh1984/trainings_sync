@@ -70,6 +70,10 @@ class StravaWebConnectorConfig(CredentialOnlyConfig):
     """Strava through a signed-in browser session instead of the API."""
 
 
+class CyclingSiteConnectorConfig(CredentialOnlyConfig):
+    """A cycling-site site: the credential's URL is the site's own address."""
+
+
 @dataclass(frozen=True)
 class LocalFolderConnectorConfig:
     id: str
@@ -93,6 +97,7 @@ ConnectorConfig = (
     | RunalyzeConnectorConfig
     | PolarConnectorConfig
     | StravaWebConnectorConfig
+    | CyclingSiteConnectorConfig
     | LocalFolderConnectorConfig
 )
 
@@ -102,8 +107,10 @@ CREDENTIAL_CONNECTOR_CONFIGS = (CredentialOnlyConfig, StravaConnectorConfig)
 # The connector types whose config holds nothing but a credential, by type
 # name. Adding such a connector takes no parser branch: a config subclass in
 # `_CredentialOnly` and `ConnectorConfig`, its entry here, its connector in
-# connector_factory._CREDENTIAL_ONLY_CONNECTORS and its type in the GUI's
-# CONNECTOR_TYPES (tests check the last two against this table).
+# connector_factory._CREDENTIAL_ONLY_CONNECTORS (or, for one that also takes
+# its credential's URL as its address, its own branch in build_connectors) and
+# its type in the GUI's CONNECTOR_TYPES (tests check the last two against this
+# table).
 # The union, not the base class, lets a parsed config keep its own type.
 _CredentialOnly = (
     GarminConnectorConfig
@@ -112,6 +119,7 @@ _CredentialOnly = (
     | RunalyzeConnectorConfig
     | PolarConnectorConfig
     | StravaWebConnectorConfig
+    | CyclingSiteConnectorConfig
 )
 CREDENTIAL_ONLY_CONFIGS: dict[str, type[_CredentialOnly]] = {
     "garmin": GarminConnectorConfig,
@@ -120,12 +128,13 @@ CREDENTIAL_ONLY_CONFIGS: dict[str, type[_CredentialOnly]] = {
     "runalyze": RunalyzeConnectorConfig,
     "polar": PolarConnectorConfig,
     "strava_web": StravaWebConnectorConfig,
+    "cycling_site": CyclingSiteConnectorConfig,
 }
 
 # Connector types that can play only one role in a sync group: a service that
 # hands out no files cannot be a source, and one that takes none cannot be a
 # destination.
-SOURCE_ONLY_TYPES: frozenset[str] = frozenset({"polar", "strava_web"})
+SOURCE_ONLY_TYPES: frozenset[str] = frozenset({"polar", "strava_web", "cycling_site"})
 DESTINATION_ONLY_TYPES: frozenset[str] = frozenset({"runalyze"})
 
 

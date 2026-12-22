@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from unittest.mock import MagicMock
+
+import pytest
+import requests
+
+from app.connectors.base import (
+    Activity,
+    ActivityMeta,
+    ActivityUnavailableError,
+    TransientDownloadError,
+)
+from app.connectors.cycling_site import CyclingSiteConnector
+from app.credentials.base import Credentials
+from app.tracking.tracker import TaskTracker
+
+from .api_fakes import FIT, FakeRenderer, calls, logged, resp
+
+_SITE = "https://universalbicycle.team"
+_API = f"{_SITE}/api/v1/virtual-ride"
+_TOKEN = "0f8e2c7a-personal-token"
+_TCX = b'<?xml version="1.0"?>\n<TrainingCenterDatabase></TrainingCenterDatabase>'
+
+
+def _ride(ride_id: int, finished: datetime, **kw: object) -> dict[str, object]:
+    return {
+        "id": ride_id,
+        "route_name": "Medeu",
+        "finished_at": finished.isoformat(),
+        "duration_s": 3600.4,
+        "has_file": True,
+        **kw,
+    }
+
+
+def _finished(day: int, hour: int = 9) -> datetime:
+    return datetime(2026, 12, day, hour, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def renderer() -> FakeRenderer:
+    return FakeRenderer()
+
+
+@pytest.fixture
+def log() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture
+def http() -> MagicMock:
+    """Stands in for Session.request: every API call the connector makes."""
+    return MagicMock()
+
+
+@pytest.fixture
+def connector(
+    renderer: FakeRenderer, log: MagicMock, http: MagicMock
+) -> CyclingSiteConnector:
+    c = CyclingSiteConnector(
+        Credentials("rider", _TOKEN), TaskTracker(renderer, sync_logger=log), _SITE
+    )
+    c._session = MagicMock(request=http)
+    return c
+
+
+def test_every_call_goes_to_the_site_with_the_personal_token() -> None:
+    c = CyclingSiteConnector(
+        Credentials("rider", f" {_TOKEN}\n"), TaskTracker(FakeRenderer()), f"{_SITE}/"
+    )
+    assert c._session.headers["Authorization"] == f"Bearer {_TOKEN}"
+    assert c._base_url == _API
+
+
+async def test_login_reads_who_the_token_is(
+    connector: CyclingSiteConnector, log: MagicMock, http: MagicMock
+) -> None:
+    http.return_value = resp(
+        body={"authenticated": True, "user_id": 7, "name": "Rider"}
+    )
+    await connector.login()
+    assert calls(http) == [("GET", f"{_API}/me")]
+    assert connector.user_label == "Rider"
+    assert "Login: success (Rider)" in logged(log, "info")
+
+
+@pytest.mark.parametrize(
+    ("answer", "raised"),
+    [
+        (resp(401), requests.HTTPError),  # a token the site does not know
+        (resp(body={"authenticated": False}), PermissionError),  # e-mail unconfirmed
+    ],
+)
+async def test_a_refused_token_fails_the_login(
+    connector: CyclingSiteConnector,
+    renderer: FakeRenderer,
+    http: MagicMock,
+    answer: requests.Response,
+    raised: type[Exception],
+) -> None:
+    http.return_value = answer
+    with pytest.raises(raised):
+        await connector.login()
+    assert len(renderer.failed) == 1
+
+
+async def test_rides_are_listed_in_the_window_from_their_finish_and_time(
+    connector: CyclingSiteConnector, http: MagicMock
+) -> None:
+    http.return_value = resp(
+        body=[
+            _ride(3, _finished(22)),  # after the window
+            _ride(2, _finished(20), has_file=False),  # no track kept
+            _ride(1, _finished(18)),
+        ]
+    )
+    metas = await connector.list_activities(date(2026, 12, 18), date(2026, 12, 21))
+    assert [(m.external_id, m.downloadable) for m in metas] == [
+        ("2", False),
+        ("1", True),
+    ]
+    one = metas[1]
+    assert one.start_time == _finished(18) - timedelta(seconds=3600)
+    assert (one.elapsed_s, one.name, one.sport_type) == (3600, "Medeu", "VirtualRide")
+    assert http.call_args.kwargs["params"] == {
+        "limit": 100,
+        "offset": 0,
+        "demo": "false",
+    }
+
+
+async def test_the_history_is_read_page_after_page_until_it_passes_the_window(
+    connector: CyclingSiteConnector, http: MagicMock
+) -> None:
+    newer = [_ride(1000 - i, _finished(21) - timedelta(hours=i)) for i in range(100)]
+    older = [_ride(1, _finished(1)), _ride(2, _finished(1, hour=8))]
+    http.side_effect = [resp(body=newer), resp(body=older)]
+    metas = await connector.list_activities(date(2026, 12, 1), date(2026, 12, 31))
+    assert len(metas) == 102
+    assert [c.kwargs["params"]["offset"] for c in http.call_args_list] == [0, 100]
+
+
+async def test_a_full_page_older_than_the_window_ends_the_read(
+    connector: CyclingSiteConnector, http: MagicMock
+) -> None:
+    old = [_ride(i, _finished(1) - timedelta(hours=i)) for i in range(100)]
+    http.return_value = resp(body=old)
+    assert await connector.list_activities(date(2026, 12, 10), date(2026, 12, 31)) == []
+    assert http.call_count == 1
+
+
+@pytest.mark.parametrize(("content", "fmt"), [(FIT, "fit"), (_TCX, "tcx")])
+async def test_a_ride_s_file_is_downloaded_as_the_site_makes_it(
+    connector: CyclingSiteConnector, http: MagicMock, content: bytes, fmt: str
+) -> None:
+    http.return_value = resp(content=content)
+    meta = ActivityMeta("5", "Medeu", "VirtualRide", _finished(20), elapsed_s=60)
+    activity = await connector.download_activity(meta)
+    assert calls(http) == [("GET", f"{_API}/rides/5/file")]
+    assert (activity.content, activity.format, activity.external_id) == (
+        content,
+        fmt,
+        "5",
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "raised"),
+    [
+        (resp(404), ActivityUnavailableError),  # no track: the site makes no file
+        (resp(content=b"<html>"), ActivityUnavailableError),
+        (resp(503), TransientDownloadError),
+        (resp(401), requests.HTTPError),
+    ],
+)
+async def test_a_ride_without_a_file_is_passed_over_and_a_refusal_stops(
+    connector: CyclingSiteConnector,
+    http: MagicMock,
+    answer: requests.Response,
+    raised: type[Exception],
+) -> None:
+    http.return_value = answer
+    meta = ActivityMeta("5", "Medeu", "VirtualRide", _finished(20))
+    with pytest.raises(raised):
+        await connector.download_activity(meta)
+
+
+async def test_the_site_takes_no_files(connector: CyclingSiteConnector) -> None:
+    activity = Activity(
+        "g1", "Ride", "cycling", _finished(20), content=FIT, format="fit"
+    )
+    with pytest.raises(NotImplementedError):
+        await connector.upload_activity(activity)

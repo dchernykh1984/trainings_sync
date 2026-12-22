@@ -1078,6 +1078,36 @@ class TestUploadActivity:
 
         mock_client.update_activity.assert_not_called()
 
+    async def test_a_virtual_ride_goes_up_as_a_trainer_s_virtual_ride(
+        self, logged_in: StravaConnector, mock_client: MagicMock
+    ) -> None:
+        # A cycling-site site's TCX says only "Biking", on real roads: Strava would
+        # take it for a ride outdoors and match its segments.
+        mock_uploader = MagicMock()
+        mock_uploader.activity_id = 42
+        mock_client.upload_activity.return_value = mock_uploader
+        ride = Activity(
+            external_id="7",
+            name="Medeu",
+            sport_type="VirtualRide",
+            start_time=_DT,
+            content=b"<TrainingCenterDatabase/>",
+            format="tcx",
+        )
+        with patch(
+            "app.connectors.strava.asyncio.to_thread",
+            new_callable=AsyncMock,
+            side_effect=_call_sync,
+        ):
+            await logged_in.upload_activity(ride)
+            await logged_in.upload_activity(_make_activity())
+
+        first, second = mock_client.upload_activity.call_args_list
+        assert first.kwargs["trainer"] is True and second.kwargs["trainer"] is None
+        mock_client.update_activity.assert_called_once_with(
+            42, sport_type="VirtualRide"
+        )
+
     async def test_skips_description_update_when_no_description(
         self, logged_in: StravaConnector, mock_client: MagicMock
     ) -> None:

@@ -14,7 +14,12 @@ from datetime import date, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-from app.connectors.base import Activity, ActivityMeta, ActivityUnavailableError
+from app.connectors.base import (
+    VIRTUAL_RIDE,
+    Activity,
+    ActivityMeta,
+    ActivityUnavailableError,
+)
 from app.connectors.http_api import HttpApiConnector, _is_fit, _parse_start
 from app.credentials.base import Credentials
 from app.tracking.tracker import TaskTracker
@@ -22,8 +27,6 @@ from app.tracking.tracker import TaskTracker
 _API = "/api/v1/virtual-ride"
 # The most rides the site lists a call; the history is read page after page.
 _PAGE = 100
-# What a ride of the virtual ride is, in the names the other services use.
-_SPORT = "VirtualRide"
 # A token crosses no network to this computer: plain http only there.
 _LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -121,7 +124,7 @@ class CyclingSiteConnector(HttpApiConnector):
         return ActivityMeta(
             external_id=str(ride["id"]),
             name=ride.get("route_name") or "",
-            sport_type=_SPORT,
+            sport_type=VIRTUAL_RIDE,
             # The ride time ends at its finish; a paused ride's file starts
             # earlier, which still overlaps it in full.
             start_time=finished - timedelta(seconds=seconds),

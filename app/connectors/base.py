@@ -145,6 +145,10 @@ def _parse_retry_after(headers: Any, default: float = 900.0) -> float:
         return default
 
 
+# What a ride on a trainer's virtual road is, in the names Strava and intervals.icu
+# use; a destination that can say so says it (a TCX says only "Biking").
+VIRTUAL_RIDE = "VirtualRide"
+
 _T = TypeVar("_T")
 _API_TIMEOUT_S: float = 30.0
 

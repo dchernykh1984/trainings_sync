@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from app.connectors.base import (
+    VIRTUAL_RIDE,
     Activity,
     ActivityMeta,
     ActivityUnavailableError,
@@ -288,6 +289,8 @@ class IntervalsIcuConnector(HttpApiConnector):
             return None
         if activity.description:
             await self._set_description(activity, uploaded_id)
+        if activity.sport_type == VIRTUAL_RIDE:
+            await self._set_virtual(activity, uploaded_id)
         if log:
             log.info(
                 f"[intervals.icu] Upload ({account}): {activity.external_id!r}"
@@ -354,6 +357,28 @@ class IntervalsIcuConnector(HttpApiConnector):
                 return False, None
             await asyncio.sleep(_UPLOAD_RETRY_PAUSE_S)
             attempt += 1
+
+    async def _set_virtual(self, activity: Activity, uploaded_id: str | None) -> None:
+        """A virtual ride's type: its TCX says only "Biking", which intervals.icu
+        reads as a ride outdoors."""
+        log = self._tracker.sync_logger
+        problem = "activity ID unavailable after upload"
+        if uploaded_id is not None:
+            try:
+                await self._request(
+                    "PUT",
+                    f"/activity/{uploaded_id}",
+                    json={"type": VIRTUAL_RIDE, "trainer": True},
+                )
+                return
+            except (requests.RequestException, TransientDownloadError) as exc:
+                problem = str(exc)
+        # The activity itself is in; a missing type must not fail it.
+        if log:
+            log.warning(
+                f"[intervals.icu] Upload ({self.user_label}):"
+                f" {activity.external_id!r} - type not set ({problem})"
+            )
 
     async def _set_description(
         self, activity: Activity, uploaded_id: str | None

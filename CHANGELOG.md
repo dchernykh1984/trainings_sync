@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.8.0](https://github.com/dchernykh1984/trainings_sync/compare/v0.7.0...v0.8.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** read a member's virtual rides from a cycling-site site with their personal token ([a58c1fc](https://github.com/dchernykh1984/trainings_sync/commit/a58c1fc96f72e0cbd635bdd1a8b3ec61a7e3650a))
+* **gui:** offer a cycling-site site's address for its credential ([e8eef31](https://github.com/dchernykh1984/trainings_sync/commit/e8eef3191e3373d4c80d5db63979699c03d6f4a4))
+
+
+### Bug Fixes
+
+* **connectors:** a local site's token is never handed to a proxy the environment names ([fb01497](https://github.com/dchernykh1984/trainings_sync/commit/fb014975dcb935971a9dac18f20971b1b3a261da))
+* **connectors:** a resend intervals.icu answers as a duplicate says a virtual ride's type is left unset too ([da41986](https://github.com/dchernykh1984/trainings_sync/commit/da41986a7395799c0519dcd3984b0ad490c41dd2))
+* **connectors:** a site address with a user part or a backslash, or one urllib cannot read, is refused, its origin built from the host read ([21316d4](https://github.com/dchernykh1984/trainings_sync/commit/21316d447a55fcb7a61474c2fc634c548650ae1c))
+* **connectors:** a site ride met again on the next page is listed once ([eec1188](https://github.com/dchernykh1984/trainings_sync/commit/eec118817f2e04cb6b46bc592f3da9e59df3c0a6))
+* **connectors:** a site token that is empty or not printable ASCII is refused with the right words, never failing the run ([21f9928](https://github.com/dchernykh1984/trainings_sync/commit/21f99285e1ca739bdcfecb4a6eb86ea9744b76a4))
+* **connectors:** a site's rides are downloaded two at a time, leaving its few threads room for its visitors ([e6384ae](https://github.com/dchernykh1984/trainings_sync/commit/e6384ae30929b55827ff863c48041da4a662dc9e))
+* **connectors:** a site's token goes only to the site its account was kept for, at its own address and over https ([a7eaef3](https://github.com/dchernykh1984/trainings_sync/commit/a7eaef3a2841a37d8a74bf91363983217116b14a))
+* **connectors:** a virtual ride goes to Strava and intervals.icu as a trainer's virtual ride, not as a ride outdoors ([5a0e40e](https://github.com/dchernykh1984/trainings_sync/commit/5a0e40e55b7246254aeafebc9438abc8828058db))
+* **connectors:** a virtual ride's type failing to be set on Strava keeps the upload and its description, with a warning ([5166994](https://github.com/dchernykh1984/trainings_sync/commit/51669941c5730c5cae3d4374c6e4bfdc988f14e0))
+* **connectors:** the site's token is the requests' own auth, so no ~/.netrc entry takes its place, and a local https site keeps its CA bundle ([8e6833e](https://github.com/dchernykh1984/trainings_sync/commit/8e6833e30bf604af8afb3412f52f2b8de9a4b658))
+* **gui:** a site's token is kept under the API's own address, apart from the sign-in a browser saved ([37028c8](https://github.com/dchernykh1984/trainings_sync/commit/37028c817a1d8ee6344490123dbab17e17bac882))
+
+
+### Documentation
+
+* a cycling-site site as a source, its token and its address ([745442b](https://github.com/dchernykh1984/trainings_sync/commit/745442b1f78f46e192d1834ba98c1385774fb8c3))
+* a site's files and how they reach Strava, its address as the credential's, its type and its account's hint ([b51b9ef](https://github.com/dchernykh1984/trainings_sync/commit/b51b9efeb366895f40f1f7aee7992640ccda4330))
+* a site's token goes only to the site its account was kept for, over https ([baf1d24](https://github.com/dchernykh1984/trainings_sync/commit/baf1d24e7f9c2e5f614890c7e56c60058237f2d4))
+* **cli:** the help names a cycling-site site's virtual rides among the sources ([b203b5c](https://github.com/dchernykh1984/trainings_sync/commit/b203b5cc9b39f863dae9660bf05c9d98c8dd995d))
+
 ## [0.7.0](https://github.com/dchernykh1984/trainings_sync/compare/v0.6.1...v0.7.0) (2026-12-01)
 
 

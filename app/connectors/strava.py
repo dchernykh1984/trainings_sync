@@ -941,12 +941,21 @@ class StravaConnector(ServiceConnector):
             await asyncio.sleep(_UPLOAD_POLL_INTERVAL_S)
         uploaded_id = uploader.activity_id
         if virtual and uploaded_id:
-            await self._call_api(
-                client.update_activity,
-                uploaded_id,
-                is_non_upload=True,
-                sport_type=VIRTUAL_RIDE,
-            )
+            try:
+                await self._call_api(
+                    client.update_activity,
+                    uploaded_id,
+                    is_non_upload=True,
+                    sport_type=VIRTUAL_RIDE,
+                )
+            except (
+                Exception
+            ) as exc:  # the activity is in: a missing type must not fail it
+                if log:
+                    log.warning(
+                        f"[strava] Upload ({self.user_label}): {activity.external_id!r}"
+                        f" - type not set ({exc})"
+                    )
         if activity.description:
             if uploaded_id:
                 await self._call_api(

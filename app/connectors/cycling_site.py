@@ -63,6 +63,9 @@ def _file_format(content: bytes) -> str | None:
 
 class CyclingSiteConnector(HttpApiConnector):
     _service = "cycling-site"
+    # Each file is built as it is asked for, by a site of few threads: two at a
+    # time leave it room for its other visitors.
+    _max_concurrent = 2
 
     def __init__(
         self, credentials: Credentials, tracker: TaskTracker, site: str

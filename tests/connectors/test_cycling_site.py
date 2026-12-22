@@ -182,6 +182,18 @@ async def test_the_history_is_read_page_after_page_until_it_passes_the_window(
     assert [c.kwargs["params"]["offset"] for c in http.call_args_list] == [0, 100]
 
 
+async def test_a_ride_met_again_on_the_next_page_is_listed_once(
+    connector: CyclingSiteConnector, http: MagicMock
+) -> None:
+    # A ride saved during the read moved the rest by one: the 100th came again.
+    first = [_ride(1000 - i, _finished(21) - timedelta(hours=i)) for i in range(100)]
+    again = [first[-1], _ride(1, _finished(1))]
+    http.side_effect = [resp(body=first), resp(body=again)]
+    metas = await connector.list_activities(date(2026, 12, 1), date(2026, 12, 31))
+    ids = [m.external_id for m in metas]
+    assert len(ids) == len(set(ids)) == 101
+
+
 def test_the_site_is_asked_for_two_files_at_a_time() -> None:
     # Each file is built as it is asked for, by a site of few threads.
     assert CyclingSiteConnector._max_concurrent == 2

@@ -143,7 +143,7 @@ class CyclingSiteConnector(HttpApiConnector):
         )
         metas: list[ActivityMeta] = []
         try:
-            offset = 0
+            offset, seen = 0, set[str]()
             while True:
                 resp = await self._request(
                     "GET",
@@ -151,7 +151,14 @@ class CyclingSiteConnector(HttpApiConnector):
                     params={"limit": _PAGE, "offset": offset, "demo": "false"},
                 )
                 page = [self._to_meta(ride) for ride in resp.json()]
-                metas += [m for m in page if start <= m.start_time.date() <= end]
+                # A ride saved during the read moves the rest by one: a ride
+                # met again is the same ride (told apart by id, as the site asks).
+                metas += [
+                    m
+                    for m in page
+                    if start <= m.start_time.date() <= end and m.external_id not in seen
+                ]
+                seen.update(m.external_id for m in page)
                 # Newest first: a page that ends before the window ends the read.
                 if len(page) < _PAGE or page[-1].start_time.date() < start:
                     break

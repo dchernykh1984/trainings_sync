@@ -586,7 +586,7 @@ files.
      "id": "site",
      "type": "cycling_site",
      "credential_service": "My site",
-     "credential_url": "https://universalbicycle.team"
+     "credential_url": "https://universalbicycle.team/api/v1"
    }
    ```
 3. Add the account to your credentials file. `login` is only a label, `password` is
@@ -594,20 +594,24 @@ files.
    ```json
    {
      "service": "My site",
-     "url": "https://universalbicycle.team",
+     "url": "https://universalbicycle.team/api/v1",
      "login": "your@email.com",
      "password": "YOUR_TOKEN"
    }
    ```
 
-The token can live in KeePass too: URL = the site's address, password = token. In
-the GUI the credential's URL is the site's address.
+The token can live in KeePass too: URL = the site's API address
+(`https://universalbicycle.team/api/v1`), password = token. The API's own address keeps
+the token's entry apart from the site's sign-in a browser may have saved under the
+site's address: KeePass entries are found by their URL. In the GUI the credential's
+URL is that address too.
 
 The token goes only to the site its account was kept for: the stored URL's host must
-be the connector's. Write `credential_url` as `https://` and the host, as the
-credential's URL is (`https://universalbicycle.team`): the credential is found by its
-URL containing the connector's. Plain `http://` is only for a site on this computer,
-where the token crosses no network.
+be the connector's. Write `credential_url` as the credential's URL is
+(`https://universalbicycle.team/api/v1`): the credential is found by its URL
+containing the connector's, and the site is called at that address's host. Plain
+`http://` is only for a site on this computer, where the token crosses no network
+and no proxy is asked to carry it.
 
 Limits to know about:
 
@@ -713,7 +717,7 @@ personal API token (see [Runalyze](#runalyze)). For Polar Flow, pick the
 `https://www.polaraccesslink.com/v3` URL; *Login* is the member id (empty for
 `trainings-sync`) and the password is the access token (see
 [Polar Flow](#polar-flow)). For a cycling-site site, the URL is the site's own
-address (`https://universalbicycle.team` is offered), *Login* is only a label and the
+address with `/api/v1` (`https://universalbicycle.team/api/v1` is offered), *Login* is only a label and the
 password is the personal API token (see [A cycling-site site](#a-cycling-site-site)).
 Strava must use a **manual** account - its refresh token is rotated and written
 back, which a read-only KeePass file cannot store.

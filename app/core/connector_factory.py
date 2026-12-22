@@ -4,6 +4,7 @@ import functools
 from collections.abc import Callable, Iterable
 
 from app.connectors.base import ServiceConnector
+from app.connectors.cycling_site import CyclingSiteConnector
 from app.connectors.garmin import GarminConnector
 from app.connectors.intervals_icu import IntervalsIcuConnector
 from app.connectors.local_folder import LocalFolderConnector
@@ -19,6 +20,7 @@ from app.core.config import (
     AppConfig,
     ConfigError,
     CredentialOnlyConfig,
+    CyclingSiteConnectorConfig,
     GarminConnectorConfig,
     IntervalsIcuConnectorConfig,
     LocalFolderConnectorConfig,
@@ -36,7 +38,8 @@ from app.tracking.tracker import TaskTracker
 OnStravaTokenRefresh = Callable[[str, StravaCredentials, str], None]
 
 # The connector each credential-only config builds, from that credential and
-# the tracker alone.
+# the tracker alone. A cycling-site site takes its credential's URL as its
+# address too, so build_connectors builds it by a branch of its own.
 _CREDENTIAL_ONLY_CONNECTORS: dict[
     type[CredentialOnlyConfig], Callable[[Credentials, TaskTracker], ServiceConnector]
 ] = {
@@ -91,6 +94,8 @@ async def build_connectors(
                 tracker=tracker,
                 on_token_refresh=_strava_callback(cfg.uid, on_strava_token_refresh),
             )
+        elif isinstance(cfg, CyclingSiteConnectorConfig):
+            connector = CyclingSiteConnector(next(creds), tracker, cfg.credential.url)
         elif isinstance(cfg, CredentialOnlyConfig):
             make = _CREDENTIAL_ONLY_CONNECTORS[type(cfg)]
             connector = make(next(creds), tracker)

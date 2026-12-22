@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 
 from app.connectors.base import ServiceConnector
+from app.connectors.cycling_site import CyclingSiteConnector
 from app.connectors.garmin import GarminConnector
 from app.connectors.intervals_icu import IntervalsIcuConnector
 from app.connectors.local_folder import LocalFolderConnector
@@ -24,6 +25,7 @@ from app.core.config import (
     AppConfig,
     ConfigError,
     ConnectorConfig,
+    CyclingSiteConnectorConfig,
     GarminConnectorConfig,
     GroupSourceConfig,
     IntervalsIcuConnectorConfig,
@@ -306,7 +308,9 @@ async def test_both_ways_into_strava_check_one_account_per_uid(
 def test_every_credential_only_config_builds_a_connector() -> None:
     # A type added to the config table alone would be requested a credential
     # and then fail to build.
-    assert set(_CREDENTIAL_ONLY_CONNECTORS) == set(CREDENTIAL_ONLY_CONFIGS.values())
+    # A cycling-site site is built by its own branch: it takes its address too.
+    built = {*_CREDENTIAL_ONLY_CONNECTORS, CyclingSiteConnectorConfig}
+    assert built == set(CREDENTIAL_ONLY_CONFIGS.values())
 
 
 async def test_polar_connector_gets_its_own_credential(
@@ -320,6 +324,24 @@ async def test_polar_connector_gets_its_own_credential(
     assert isinstance(polar, PolarConnector)
     assert polar._session.headers["Authorization"] == "Bearer access-token"
     assert polar.user_label == "me"
+
+
+async def test_a_cycling_site_connector_goes_to_its_credential_s_address(
+    tracker: TaskTracker,
+) -> None:
+    site = CyclingSiteConnectorConfig(
+        id="site",
+        credential=CredentialRequest(
+            service="My site", url="https://universalbicycle.team/", login="rider"
+        ),
+    )
+    provider = _FakeProvider([Credentials("rider", "personal-token")])
+    built = (await build_connectors(_cfg(connectors=(site,)), provider, tracker))[
+        "site"
+    ]
+    assert isinstance(built, CyclingSiteConnector)
+    assert built._base_url == "https://universalbicycle.team/api/v1/virtual-ride"
+    assert built._session.headers["Authorization"] == "Bearer personal-token"
 
 
 @pytest.mark.parametrize(

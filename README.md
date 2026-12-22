@@ -601,6 +601,11 @@ an older ride). The site takes no files.
 The token can live in KeePass too: URL = the site's address, password = token. In
 the GUI the credential's URL is the site's address.
 
+The token goes only to the site its account was kept for: the stored URL's host must
+be the connector's. The address is `https://` and the host; one copied from a page
+of the site (`https://universalbicycle.team/ru/`) works too. Plain `http://` is only
+for a site on this computer, where the token crosses no network.
+
 Limits to know about:
 
 - Rides ridden in demo mode, and rides whose track the site no longer keeps, have no

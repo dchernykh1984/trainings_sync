@@ -572,8 +572,10 @@ Limits to know about:
 
 A [cycling-site](https://github.com/dchernykh1984/cycling-site) site, such as
 universalbicycle.team, works as a source only: the rides you rode on its virtual ride
-are downloaded as the files the site sends Strava and intervals.icu (FIT, or TCX for
-an older ride). The site takes no files.
+are downloaded as the files the site sends Strava and intervals.icu (a FIT for a ride
+with its heart-rate variability or gears, a TCX for the rest), and go to Strava and
+intervals.icu as a trainer's virtual ride, as the site sends them. The site takes no
+files.
 
 1. On the site open your profile's **API access** card and press **Generate token**
    (it needs a confirmed e-mail).
@@ -602,9 +604,10 @@ The token can live in KeePass too: URL = the site's address, password = token. I
 the GUI the credential's URL is the site's address.
 
 The token goes only to the site its account was kept for: the stored URL's host must
-be the connector's. The address is `https://` and the host; one copied from a page
-of the site (`https://universalbicycle.team/ru/`) works too. Plain `http://` is only
-for a site on this computer, where the token crosses no network.
+be the connector's. Write `credential_url` as `https://` and the host, as the
+credential's URL is (`https://universalbicycle.team`): the credential is found by its
+URL containing the connector's. Plain `http://` is only for a site on this computer,
+where the token crosses no network.
 
 Limits to know about:
 
@@ -732,7 +735,8 @@ Build the sync configuration visually:
 
 - **Connectors** - add each data source/destination. Give it a **Name** (used to
   reference it from sync groups) and a **Type** (`garmin`, `strava`, `strava_web`,
-  `intervals_icu`, `ride_with_gps`, `runalyze`, `polar`, or `local_folder`; under the two
+  `intervals_icu`, `ride_with_gps`, `runalyze`, `polar`, `cycling_site`, or
+  `local_folder`; under the two
   Strava types the dialog says how they differ). For a service pick a
   **Credentials** account from the dropdown (populated from the Credentials
   tab) - its URL and login come from that account. For a local folder pick the directory with **Browse...** (or type

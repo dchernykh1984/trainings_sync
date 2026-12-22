@@ -560,7 +560,9 @@ class CredentialDialog(QDialog):
             "For Ride with GPS: login = API key, password = auth token. "
             "For Runalyze: login = empty, password = personal API token. "
             "For Polar Flow: login = member id (empty = trainings-sync), "
-            "password = AccessLink access token"
+            "password = AccessLink access token. "
+            "For a cycling-site site: URL = the site's address, login = a label, "
+            "password = personal API token"
         )
         hint.setWordWrap(True)
         form.addRow(hint)

@@ -149,6 +149,7 @@ def test_credential_dialog_url_dropdown_presets_and_free_text(qtbot) -> None:
         "https://ridewithgps.com/api/v1",
         "https://runalyze.com/api/v1",
         "https://www.polaraccesslink.com/v3",
+        "https://universalbicycle.team",
     ]
     assert dlg._url.isEditable()
     # A custom URL can still be typed.

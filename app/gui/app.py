@@ -454,6 +454,8 @@ _KNOWN_CREDENTIAL_URLS = (
     "https://ridewithgps.com/api/v1",
     "https://runalyze.com/api/v1",
     "https://www.polaraccesslink.com/v3",
+    # a cycling-site site: the credential's URL is the site's own address
+    "https://universalbicycle.team",
 )
 
 

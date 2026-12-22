@@ -254,3 +254,13 @@ async def test_the_site_takes_no_files(connector: CyclingSiteConnector) -> None:
     )
     with pytest.raises(NotImplementedError):
         await connector.upload_activity(activity)
+
+
+def test_a_local_site_s_token_is_not_handed_to_a_proxy() -> None:
+    # (review) with HTTP_PROXY set, plain http to localhost went through the proxy,
+    # the token in clear
+    local = _site("http://127.0.0.1:8000", url="http://127.0.0.1:8000")
+    local._sign_in()
+    remote = _site()
+    remote._sign_in()
+    assert (local._session.trust_env, remote._session.trust_env) == (False, True)

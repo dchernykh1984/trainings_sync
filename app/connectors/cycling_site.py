@@ -110,6 +110,9 @@ class CyclingSiteConnector(HttpApiConnector):
                 " break in it: keep the token alone as the password"
             )
         self._base_url = origin + _API
+        # A local site's plain http stays on this computer: no proxy the
+        # environment names is asked to carry its token.
+        self._session.trust_env = urlparse(origin).hostname not in _LOCAL
         self._session.headers["Authorization"] = f"Bearer {token}"
 
     @property

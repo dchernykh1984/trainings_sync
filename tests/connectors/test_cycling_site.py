@@ -264,3 +264,11 @@ def test_a_local_site_s_token_is_not_handed_to_a_proxy() -> None:
     remote = _site()
     remote._sign_in()
     assert (local._session.trust_env, remote._session.trust_env) == (False, True)
+
+
+def test_the_api_s_own_address_finds_the_token_apart_from_a_saved_sign_in() -> None:
+    # (review) a browser's saved sign-in under the site's address matched the
+    # bare address: the API's own address is the token's alone
+    c = _site(f"{_SITE}/api/v1", url=f"{_SITE}/api/v1")
+    c._sign_in()
+    assert c._base_url == _API

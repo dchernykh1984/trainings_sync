@@ -348,11 +348,21 @@ class IntervalsIcuConnector(HttpApiConnector):
             else:
                 if resp.status_code != 200:  # 201: created
                     return True, _first_id(resp)
-                if attempt > 1 and activity.description and log:
+                # what this upload's own update would have set, lost with the try
+                lost = [
+                    what
+                    for what, kept in (
+                        ("description", activity.description),
+                        ("type", activity.sport_type == VIRTUAL_RIDE),
+                    )
+                    if kept
+                ]
+                if attempt > 1 and lost and log:
                     log.warning(
                         f"[intervals.icu] Upload ({self.user_label}):"
                         f" {activity.external_id!r} - already on intervals.icu"
-                        " after a failed try, left as it is: description not set"
+                        f" after a failed try, left as it is: {' and '.join(lost)}"
+                        " not set"
                     )
                 return False, None
             await asyncio.sleep(_UPLOAD_RETRY_PAUSE_S)

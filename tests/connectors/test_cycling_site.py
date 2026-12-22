@@ -89,6 +89,10 @@ def test_every_call_goes_to_the_site_s_own_address_with_the_personal_token() -> 
         ("https://universalbicycle.te", _SITE, "is kept for"),  # only its prefix
         (_SITE, "https://universalbicycle.team.example", "is kept for"),
         (_SITE, "", "is kept for"),
+        # (review) a backslash or a user part: requests would go to evil.example
+        ("https://evil.example\\@universalbicycle.team", _SITE, "https://host"),
+        ("https://evil.example@universalbicycle.team", _SITE, "https://host"),
+        ("http://[::1:8000", "http://[::1]:8000", "https://host"),  # unreadable
     ],
 )
 async def test_the_token_goes_only_to_the_site_its_account_was_kept_for(

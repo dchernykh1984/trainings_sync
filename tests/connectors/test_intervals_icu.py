@@ -678,6 +678,18 @@ async def test_a_200_after_a_failed_try_leaves_the_activity_as_it_is(
     assert "left as it is: description not set" in _logged(log, "warning")
 
 
+async def test_a_200_after_a_failed_try_says_a_virtual_ride_s_type_is_left_too(
+    connector: IntervalsIcuConnector,
+    log: MagicMock,
+    no_sleep: AsyncMock,
+    http: MagicMock,
+) -> None:
+    # (review) a site ride has no description: its lost type went unsaid
+    http.side_effect = [_resp(504), _resp(200, body={"activities": [{"id": "i7"}]})]
+    assert await connector.upload_activity(_activity(sport_type="VirtualRide")) is None
+    assert "left as it is: type not set" in _logged(log, "warning")
+
+
 async def test_a_failed_try_shows_on_the_upload_task(
     connector: IntervalsIcuConnector,
     renderer: _FakeRenderer,

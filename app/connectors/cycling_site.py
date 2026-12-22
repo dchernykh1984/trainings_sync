@@ -118,10 +118,13 @@ class CyclingSiteConnector(HttpApiConnector):
                 f" {stored or 'no address'}, not {origin}"
             )
         token = self._credentials.password.strip()
-        if not token or any(ch.isspace() for ch in token):
+        # A token is printable ASCII: anything else -- a space, a line break, a
+        # letter of another script -- is not one, and no header carries it.
+        if not token or not all("!" <= ch <= "~" for ch in token):
             raise PermissionError(
-                f"the token of {self._credentials.login!r} has a space or a line"
-                " break in it: keep the token alone as the password"
+                f"the token of {self._credentials.login!r} is empty or has what no"
+                " token has (a space, a line break, a letter outside ASCII): keep"
+                " the token alone as the password"
             )
         self._base_url = origin + _API
         # Plain http (a local site's alone) stays on this computer: no proxy the

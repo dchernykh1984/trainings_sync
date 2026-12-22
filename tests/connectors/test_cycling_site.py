@@ -77,7 +77,9 @@ def test_every_call_goes_to_the_site_s_own_address_with_the_personal_token() -> 
     # A reader page's address carries its language; the API sits outside it.
     c = _site(f"{_SITE}/ru/", token=f" {_TOKEN}\n")
     c._sign_in()
-    assert c._session.headers["Authorization"] == f"Bearer {_TOKEN}"
+    # the token as the requests' own auth: no ~/.netrc entry is read over it
+    sent = c._session.prepare_request(requests.Request("GET", _API))
+    assert sent.headers["Authorization"] == f"Bearer {_TOKEN}"
     assert c._base_url == _API
 
 
@@ -263,7 +265,22 @@ def test_a_local_site_s_token_is_not_handed_to_a_proxy() -> None:
     local._sign_in()
     remote = _site()
     remote._sign_in()
+    # a local https site keeps the environment: its CA bundle among it
+    tls = _site("https://localhost:8443", url="https://localhost:8443")
+    tls._sign_in()
     assert (local._session.trust_env, remote._session.trust_env) == (False, True)
+    assert tls._session.trust_env is True
+
+
+def test_a_netrc_entry_never_takes_the_token_s_place(tmp_path, monkeypatch) -> None:
+    # (review, the plan generator's) a ~/.netrc entry replaced the Bearer token
+    netrc = tmp_path / "netrc"
+    netrc.write_text("default login someone password netrc-secret\n")
+    monkeypatch.setenv("NETRC", str(netrc))
+    c = _site()
+    c._sign_in()
+    sent = c._session.prepare_request(requests.Request("GET", f"{_API}/me"))
+    assert sent.headers["Authorization"] == f"Bearer {_TOKEN}"
 
 
 def test_the_api_s_own_address_finds_the_token_apart_from_a_saved_sign_in() -> None:

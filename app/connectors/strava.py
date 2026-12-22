@@ -18,6 +18,7 @@ from stravalib import Client
 from stravalib.exc import ObjectNotFound
 
 from app.connectors.base import (
+    VIRTUAL_RIDE,
     Activity,
     ActivityMeta,
     ActivityUnavailableError,
@@ -920,11 +921,16 @@ class StravaConnector(ServiceConnector):
         log = self._tracker.sync_logger
         # Lambda recreates BytesIO on each attempt: requests consumes file-like
         # objects when preparing multipart uploads, so a retry must start fresh.
+        # A virtual ride's TCX says only "Biking", on real roads: told as a
+        # trainer's ride, and made a virtual ride below, it stays off the roads'
+        # segments (a cycling-site site's rides, say).
+        virtual = activity.sport_type == VIRTUAL_RIDE
         uploader = await self._call_api(
             lambda: client.upload_activity(
                 activity_file=io.BytesIO(activity.content),
                 data_type=activity.format,  # type: ignore[arg-type]
                 name=activity.name,
+                trainer=True if virtual else None,
             ),
             is_non_upload=False,
         )
@@ -934,6 +940,13 @@ class StravaConnector(ServiceConnector):
             await self._call_api(uploader.poll, is_non_upload=True)
             await asyncio.sleep(_UPLOAD_POLL_INTERVAL_S)
         uploaded_id = uploader.activity_id
+        if virtual and uploaded_id:
+            await self._call_api(
+                client.update_activity,
+                uploaded_id,
+                is_non_upload=True,
+                sport_type=VIRTUAL_RIDE,
+            )
         if activity.description:
             if uploaded_id:
                 await self._call_api(

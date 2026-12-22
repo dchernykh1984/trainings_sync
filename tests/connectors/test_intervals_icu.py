@@ -524,6 +524,29 @@ async def test_upload_sets_the_description_in_a_separate_update(
     assert "description" not in (http.call_args_list[0].kwargs["params"] or {})
 
 
+async def test_a_virtual_ride_is_made_one_after_its_upload(
+    connector: IntervalsIcuConnector, http: MagicMock
+) -> None:
+    # A cycling-site site's TCX says only "Biking": intervals.icu would take it for
+    # a ride outdoors.
+    http.side_effect = [
+        _resp(201, body={"activities": [{"id": "i9"}]}),
+        _resp(body={"id": "i9"}),
+    ]
+    await connector.upload_activity(_activity(sport_type="VirtualRide", format="tcx"))
+    put = http.call_args
+    assert (put.args[0], put.args[1]) == ("PUT", f"{_BASE_URL}/activity/i9")
+    assert put.kwargs["json"] == {"type": "VirtualRide", "trainer": True}
+
+
+async def test_a_failed_virtual_ride_update_keeps_the_upload(
+    connector: IntervalsIcuConnector, log: MagicMock, http: MagicMock
+) -> None:
+    http.side_effect = [_resp(201, body={"activities": [{"id": "i9"}]}), _resp(500)]
+    assert await connector.upload_activity(_activity(sport_type="VirtualRide")) is None
+    assert "type not set (500" in _logged(log, "warning")
+
+
 async def test_upload_of_a_duplicate_changes_nothing(
     connector: IntervalsIcuConnector, log: MagicMock, http: MagicMock
 ) -> None:

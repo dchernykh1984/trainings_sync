@@ -5,7 +5,7 @@
 > Check the sync log file for rate limit messages and review your current usage on the [Strava API settings page](https://www.strava.com/settings/api).
 > See the [Strava rate limits documentation](https://developers.strava.com/docs/rate-limits/) for details.
 
-CLI tool for syncing training activities between Garmin Connect and a local folder (FIT/GPX/TCX). Strava, [intervals.icu](https://intervals.icu) and [Ride with GPS](https://ridewithgps.com) are supported as sources and destinations too, [Runalyze](https://runalyze.com) as a destination, and [Polar Flow](https://flow.polar.com) as a source.
+CLI tool for syncing training activities between Garmin Connect and a local folder (FIT/GPX/TCX). Strava, [intervals.icu](https://intervals.icu) and [Ride with GPS](https://ridewithgps.com) are supported as sources and destinations too, [Runalyze](https://runalyze.com) as a destination, and [Polar Flow](https://flow.polar.com) and a [cycling-site](https://github.com/dchernykh1984/cycling-site) site's virtual rides as sources.
 
 ## Download a ready-made app
 
@@ -568,6 +568,48 @@ Limits to know about:
   below that. On a `429` the sync waits until the used-up window starts over (at
   most 15 minutes at a time) and retries.
 
+### A cycling-site site
+
+A [cycling-site](https://github.com/dchernykh1984/cycling-site) site, such as
+universalbicycle.team, works as a source only: the rides you rode on its virtual ride
+are downloaded as the files the site sends Strava and intervals.icu (FIT, or TCX for
+an older ride). The site takes no files.
+
+1. On the site open your profile's **API access** card and press **Generate token**
+   (it needs a confirmed e-mail).
+2. Add a connector to your config and use its `id` in the `sources` of a sync group.
+   `credential_url` is the site's own address: the connector reads that site.
+   ```json
+   {
+     "id": "site",
+     "type": "cycling_site",
+     "credential_service": "My site",
+     "credential_url": "https://universalbicycle.team"
+   }
+   ```
+3. Add the account to your credentials file. `login` is only a label, `password` is
+   the token:
+   ```json
+   {
+     "service": "My site",
+     "url": "https://universalbicycle.team",
+     "login": "your@email.com",
+     "password": "YOUR_TOKEN"
+   }
+   ```
+
+The token can live in KeePass too: URL = the site's address, password = token. In
+the GUI the credential's URL is the site's address.
+
+Limits to know about:
+
+- Rides ridden in demo mode, and rides whose track the site no longer keeps, have no
+  file and are not downloaded.
+- A ride's start is its finish less its ride time, so a ride with pauses starts
+  earlier in its file than in the list; it still overlaps the copy at a destination
+  in full, which is what keeps a second copy from being made.
+- The name of a ride is its route; the description and photos are not downloaded.
+
 ### Extra copies of one workout
 
 Earlier versions sent on both copies of a workout that one source held twice
@@ -662,7 +704,9 @@ auth token (see [Ride with GPS](#ride-with-gps)). For Runalyze, pick the
 personal API token (see [Runalyze](#runalyze)). For Polar Flow, pick the
 `https://www.polaraccesslink.com/v3` URL; *Login* is the member id (empty for
 `trainings-sync`) and the password is the access token (see
-[Polar Flow](#polar-flow)).
+[Polar Flow](#polar-flow)). For a cycling-site site, the URL is the site's own
+address (`https://universalbicycle.team` is offered), *Login* is only a label and the
+password is the personal API token (see [A cycling-site site](#a-cycling-site-site)).
 Strava must use a **manual** account - its refresh token is rotated and written
 back, which a read-only KeePass file cannot store.
 

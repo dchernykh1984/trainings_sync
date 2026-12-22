@@ -115,9 +115,12 @@ def test_an_account_kept_without_its_scheme_or_on_this_computer_is_the_site_s() 
 
 
 def test_a_token_with_a_line_break_inside_is_refused_without_saying_it() -> None:
-    with pytest.raises(PermissionError, match="line break") as refused:
-        _site(token="SECRET-1\nSECOND")._sign_in()
-    assert "SECRET" not in str(refused.value)
+    for token in ("SECRET-1\nSECOND", "\ufeffSECRET", ""):
+        with pytest.raises(
+            PermissionError, match="empty or has what no token has"
+        ) as refused:
+            _site(token=token)._sign_in()
+        assert "SECRET" not in str(refused.value)
 
 
 async def test_login_reads_who_the_token_is(

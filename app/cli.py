@@ -66,7 +66,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         prog="trainings-sync",
         description=(
             "Sync training activities between Garmin, Strava, intervals.icu,"
-            " Ride with GPS, Runalyze, Polar Flow, and local folders."
+            " Ride with GPS, Runalyze, Polar Flow, a cycling-site site's virtual"
+            " rides, and local folders."
         ),
     )
     parser.add_argument(

@@ -14,6 +14,8 @@ from datetime import date, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
+import requests
+
 from app.connectors.base import (
     VIRTUAL_RIDE,
     Activity,
@@ -57,6 +59,18 @@ def site_origin(site: str) -> str:
     # Built from what was read, not the address as typed.
     shown = f"[{host}]" if ":" in host else host
     return f"{address.scheme}://{shown}" + (f":{port}" if port else "")
+
+
+class _Bearer(requests.auth.AuthBase):
+    """The token as the requests' own auth: requests then reads no ~/.netrc entry
+    over it, which would send another password in its place."""
+
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
+        request.headers["Authorization"] = f"Bearer {self._token}"
+        return request
 
 
 def _host_of(stored: str) -> str:
@@ -110,10 +124,11 @@ class CyclingSiteConnector(HttpApiConnector):
                 " break in it: keep the token alone as the password"
             )
         self._base_url = origin + _API
-        # A local site's plain http stays on this computer: no proxy the
-        # environment names is asked to carry its token.
-        self._session.trust_env = urlparse(origin).hostname not in _LOCAL
-        self._session.headers["Authorization"] = f"Bearer {token}"
+        # Plain http (a local site's alone) stays on this computer: no proxy the
+        # environment names is asked to carry its token; over https the
+        # environment's CA bundle is kept.
+        self._session.trust_env = urlparse(origin).scheme == "https"
+        self._session.auth = _Bearer(token)
 
     @property
     def user_label(self) -> str:

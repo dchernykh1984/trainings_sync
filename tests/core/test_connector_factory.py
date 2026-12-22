@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+import requests
 
 from app.connectors.base import ServiceConnector
 from app.connectors.cycling_site import CyclingSiteConnector
@@ -343,7 +344,8 @@ async def test_a_cycling_site_connector_goes_to_its_credential_s_address(
     assert isinstance(built, CyclingSiteConnector)
     built._sign_in()
     assert built._base_url == "https://universalbicycle.team/api/v1/virtual-ride"
-    assert built._session.headers["Authorization"] == "Bearer personal-token"
+    sent = built._session.prepare_request(requests.Request("GET", built._base_url))
+    assert sent.headers["Authorization"] == "Bearer personal-token"
 
 
 @pytest.mark.parametrize(

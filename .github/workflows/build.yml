@@ -15,11 +15,12 @@ on:
         description: "Release tag to attach assets to; empty => Linux-only smoke build, no upload."
         type: string
         default: ""
-      # Build the whole matrix and upload nothing. The release pull request uses
-      # this to prove every platform still builds while the tag does not exist
-      # yet; every other pull request keeps the fast Linux-only smoke build.
+      # Build the matrix and upload nothing. The release pull request uses this
+      # to prove every platform but macOS still builds while the tag does not
+      # exist yet (macOS runners are few; the release builds it); every other
+      # pull request keeps the fast Linux-only smoke build.
       all_platforms:
-        description: "Build every platform without uploading (release pull request)."
+        description: "Build without uploading: every platform but macOS on a pull request, every one otherwise."
         type: boolean
         default: false
 
@@ -54,8 +55,15 @@ jobs:
           # and no error, so the release just ends up without its macOS asset.
           full='{"include":[{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-24.04-arm","name":"linux-aarch64"},{"os":"windows-latest","name":"windows-x64"},{"os":"windows-11-arm","name":"windows-arm64"},{"os":"macos-15","name":"macos-arm64"}]}'
           smoke='{"include":[{"os":"ubuntu-22.04","name":"linux-x86_64"}]}'
-          if [ -n "${{ inputs.release_tag }}" ] \
-            || [ "${{ inputs.all_platforms }}" = "true" ]; then
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            echo "matrix=$full" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.all_platforms }}" = "true" ] \
+            && [ "${{ github.event_name }}" = "pull_request" ]; then
+            # The release pull request's check: every platform but macOS,
+            # whose runners are few and refused jobs for hours on 2026-12-22
+            # and -23. The release itself still builds macOS.
+            echo "matrix=$(jq -c '.include |= map(select(.os | startswith("macos") | not))' <<<"$full")" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.all_platforms }}" = "true" ]; then
             echo "matrix=$full" >> "$GITHUB_OUTPUT"
           else
             echo "matrix=$smoke" >> "$GITHUB_OUTPUT"

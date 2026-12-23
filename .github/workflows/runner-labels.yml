@@ -10,7 +10,8 @@ name: runner-labels
 # probe turns red well before the label takes a release with it.
 #
 # This costs one near-empty job per platform, a few seconds each. It is not a
-# build: the full matrix runs on the release pull request instead (pr-build.yml).
+# build: the release pull request builds every platform but macOS (pr-build.yml),
+# the release every one.
 
 on:
   schedule:

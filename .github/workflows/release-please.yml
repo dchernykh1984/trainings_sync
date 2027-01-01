@@ -90,3 +90,27 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       release_tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag_name }}
+
+  # Old builds only take up room (dchernykh1984/cycling-site#835): once a release is
+  # built whole, the ten newest stay - of the releases, whose older ones go while
+  # their tags stay, and of the artifacts of each name.
+  keep-ten-builds:
+    needs: [release-please, release-build]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Delete all but the ten newest releases and builds
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release list --limit 1000 --exclude-drafts --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | test("^v[0-9]"))] | sort_by(.publishedAt) | reverse | .[10:][].tagName' |
+            while read -r tag; do gh release delete "$tag" --yes; sleep 1; done
+          gh api --paginate --slurp "repos/$GH_REPO/actions/artifacts?per_page=100" |
+            jq -r '[.[].artifacts[]] | group_by(.name)[] | sort_by(.created_at) | reverse | .[10:][].id' |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; sleep 1; done

@@ -45,7 +45,7 @@ module-root = ""
 
 # Build the project with uv's backend so its console script (project.scripts) installs under uv.
 [build-system]
-requires = ["uv_build>=0.11,<0.14"]
+requires = ["uv_build>=0.11,<0.15"]
 build-backend = "uv_build"
 
 [tool.ruff]

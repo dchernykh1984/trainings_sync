@@ -77,6 +77,9 @@ def sign_in() -> SignedIn:  # pragma: no cover - drives a real Chrome
     # still signs in by hand, this is no way around the reCAPTCHA.
     options.add_argument("--disable-blink-features=AutomationControlled")
     options.add_experimental_option("excludeSwitches", ["enable-automation"])
+    # The form shows long before a page's last script is in, and one tracker
+    # that does not answer holds the full load, and this wait, for 30 seconds.
+    options.page_load_strategy = "eager"
     driver = webdriver.Chrome(options=options)
     try:
         return wait_for_sign_in(driver)

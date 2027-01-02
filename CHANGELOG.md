@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/dchernykh1984/trainings_sync/compare/v0.8.0...v0.8.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **strava:** the web sign-in does not wait for a page's last script, which one unanswered tracker held for 30 seconds ([1324627](https://github.com/dchernykh1984/trainings_sync/commit/132462705795a88accfd92ab5c1032d352621395))
+* **strava:** the web sign-in ends when Strava names the athlete, whether or not it gives a remember-me cookie ([9298138](https://github.com/dchernykh1984/trainings_sync/commit/9298138dbd6ac636c873f617bc5cd4edc3be64f5))
+
 ## [0.8.0](https://github.com/dchernykh1984/trainings_sync/compare/v0.7.0...v0.8.0) (2026-12-22)
 
 

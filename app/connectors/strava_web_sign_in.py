@@ -2,9 +2,8 @@
 
 Strava's login page has a reCAPTCHA that turns away a password typed in by a
 program, so the person signs in by hand in the window Selenium opens, as
-StravaProtocolGenerator does. Ticking "remember me" (Strava's default) makes
-the session last about a month. The window closes on its own once the
-remember-me cookie is there; closing it earlier cancels the sign-in.
+StravaProtocolGenerator does. The window closes on its own once Strava names
+the athlete its session belongs to; closing it earlier cancels the sign-in.
 """
 
 from __future__ import annotations
@@ -14,9 +13,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from app.connectors.strava_web import TRAINING_PAGE, current_athlete
+import requests
+
+from app.connectors.strava_web import signed_in_as
 
 _LOGIN_URL = "https://www.strava.com/login"
+_SESSION_COOKIE = "_strava4_session"
 _SIGN_IN_TIMEOUT_S = 600.0
 
 
@@ -41,23 +43,29 @@ def wait_for_sign_in(
     """Open the login page in `driver` and wait until the person signs in."""
     driver.get(_LOGIN_URL)
     deadline = clock() + timeout
+    signed_out: tuple[str, str] | None = None
+    trouble = ""
     while clock() < deadline:
         try:
-            jar = driver.get_cookies()
+            page, jar = driver.current_url, driver.get_cookies()
         except Exception as exc:  # Selenium's own errors: the window is gone
             raise SignInCancelledError("the Chrome window was closed") from exc
-        if any("remember" in c.get("name", "") for c in jar):
-            break
+        jar = [c for c in jar if "strava.com" in c.get("domain", "")]
+        # No cookie says that a sign-in is done (the remember-me one may never
+        # come, ticked or not), nor does the page it ends on. So Strava itself
+        # is asked, once for each page and session the window comes to.
+        session = next((c["value"] for c in jar if c["name"] == _SESSION_COOKIE), None)
+        if session is not None and (page, session) != signed_out:
+            try:
+                athlete = signed_in_as(jar)
+            except requests.RequestException as exc:  # asked again next turn
+                trouble = f" (no answer from Strava: {exc})"
+            else:
+                if athlete is not None:
+                    return SignedIn(*athlete, cookies=jar)
+                signed_out, trouble = (page, session), ""
         sleep(poll)
-    else:
-        raise SignInCancelledError(f"no sign-in within {timeout / 60:.0f} minutes")
-    # The page that names the athlete also settles the signed-in session.
-    driver.get(f"https://www.strava.com{TRAINING_PAGE}")
-    athlete = current_athlete(driver.page_source)
-    if athlete is None:
-        raise SignInCancelledError("Strava did not show a signed-in athlete")
-    cookies = [c for c in driver.get_cookies() if "strava.com" in c.get("domain", "")]
-    return SignedIn(athlete_id=athlete[0], athlete_name=athlete[1], cookies=cookies)
+    raise SignInCancelledError(f"no sign-in within {timeout / 60:.0f} minutes{trouble}")
 
 
 def sign_in() -> SignedIn:  # pragma: no cover - drives a real Chrome

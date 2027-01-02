@@ -20,6 +20,7 @@ from app.connectors.strava_web import (
     load_cookies,
     page_media,
     session_expiry,
+    signed_in_as,
 )
 from app.credentials.base import Credentials
 from app.tracking.tracker import TaskTracker
@@ -138,6 +139,34 @@ def test_current_athlete_falls_back_to_the_display_name() -> None:
 )
 def test_current_athlete_none_when_not_signed_in(page: str) -> None:
     assert current_athlete(page) is None
+
+
+def test_signed_in_as_asks_with_the_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[str, str | None]] = []
+
+    def get(
+        self: requests.Session, url: str, timeout: float | None = None
+    ) -> requests.Response:
+        asked.append((url, self.cookies.get("_strava4_session")))
+        return _html(_PAGE)
+
+    monkeypatch.setattr(requests.Session, "get", get)
+    assert signed_in_as(_COOKIES) == ("1613761", "Denis C")
+    assert asked == [("https://www.strava.com/athlete/training", "s")]
+
+
+def test_signed_in_as_nobody_when_signed_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    login = _html("<html>log in</html>", "https://www.strava.com/login")
+    monkeypatch.setattr(requests.Session, "get", lambda *_, **__: login)
+    assert signed_in_as(_COOKIES) is None
+
+
+def test_signed_in_as_takes_an_error_for_no_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(requests.Session, "get", lambda *_, **__: resp(503))
+    with pytest.raises(requests.RequestException):
+        signed_in_as(_COOKIES)
 
 
 def test_load_cookies_reads_the_saved_list() -> None:

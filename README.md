@@ -309,8 +309,9 @@ Connect takes photos only, so it gets the still, and the log notes each video it
   a password typed in by a program, so you sign in yourself in a Chrome window, and the session
   lasts about a month. After that its login fails with "the Strava web session has run out", and,
   as with any source whose login fails, the whole run stops there - Garmin and the other services
-  too - until you sign in again. The log warns three days ahead; an unattended sync stops working
-  when the session runs out.
+  too - until you sign in again. Strava does not always say when a session ends, even with
+  "Remember me" ticked: when it does, the log warns three days ahead, and when it does not, the
+  first sign is that login. An unattended sync stops working when the session runs out.
 - **It needs Google Chrome**, installed, for the sign-in (Selenium opens it). Syncing itself
   opens no browser.
 - **It is not a published API.** It reads strava.com's own pages, which Strava can change at any

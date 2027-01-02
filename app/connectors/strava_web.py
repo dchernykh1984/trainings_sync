@@ -50,7 +50,7 @@ from app.credentials.base import Credentials
 from app.tracking.tracker import TaskTracker
 
 _BASE_URL = "https://www.strava.com"
-TRAINING_PAGE = "/athlete/training"
+_TRAINING_PAGE = "/athlete/training"
 _LIST_PATH = "/athlete/training_activities"
 # What strava.com gives a page whatever is asked: 100 asked, 20 came.
 _PER_PAGE = 20
@@ -139,6 +139,30 @@ def page_media(page: str) -> list[tuple[MediaType, str, str | None]]:
             mp4 = f"{playlist.group(1)}/{playlist.group(2)}.mp4"
             found.append(("video", mp4, caption or None))
     return found
+
+
+def _add_cookies(session: requests.Session, cookies: list[dict[str, Any]]) -> None:
+    for c in cookies:
+        session.cookies.set(
+            c["name"],
+            str(c.get("value", "")),
+            domain=c.get("domain", ".strava.com"),
+            path=c.get("path", "/"),
+        )
+
+
+def signed_in_as(cookies: list[dict[str, Any]]) -> tuple[str, str] | None:
+    """The id and name of the athlete whose session these cookies are, None if
+    signed out: asked of the page a login asks, so a sync can use what passes.
+
+    Raises requests.RequestException when Strava gives no answer.
+    """
+    with requests.Session() as session:
+        session.headers["User-Agent"] = _USER_AGENT
+        _add_cookies(session, cookies)
+        resp = session.get(_BASE_URL + _TRAINING_PAGE, timeout=30)
+    resp.raise_for_status()
+    return current_athlete(resp.text)
 
 
 def load_cookies(text: str) -> list[dict[str, Any]]:
@@ -254,13 +278,7 @@ class StravaWebConnector(HttpApiConnector):
         log = self._tracker.sync_logger
         try:
             cookies = load_cookies(self._cookies_text)
-            for c in cookies:
-                self._session.cookies.set(
-                    c["name"],
-                    str(c.get("value", "")),
-                    domain=c.get("domain", ".strava.com"),
-                    path=c.get("path", "/"),
-                )
+            _add_cookies(self._session, cookies)
             athlete = await self._signed_in_athlete()
             self._athlete_id, self._athlete_name = athlete
             if self.account_check is not None:
@@ -286,7 +304,7 @@ class StravaWebConnector(HttpApiConnector):
 
     async def _signed_in_athlete(self) -> tuple[str, str]:
         try:
-            resp = await self._request("GET", TRAINING_PAGE)
+            resp = await self._request("GET", _TRAINING_PAGE)
         except requests.HTTPError as exc:
             if _status(exc) in (401, 403):
                 raise StravaWebSessionError(
